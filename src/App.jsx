@@ -1587,6 +1587,31 @@ export default function App() {
                     <span>Toutes les annonces</span>
                     <span className="text-[#ef233c] font-bold">{produits.length}</span>
                   </button>
+                    <div data-menu-outils-extra="true" className="my-1 border-t border-[var(--border-light)]" />
+                    <button
+                      type="button"
+                      data-menu-outils-extra="true"
+                      onClick={() => { setMenuOutilsOuvert((prev) => !prev); setMenuOutilsOuvert(false); }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--bg-surface)] text-xs font-bold flex items-center justify-between"
+                    >
+                      <span>Mode sombre</span>
+                      <span className="text-[11px] opacity-75">Thème</span>
+                    </button>
+                    {utilisateurActif && (
+                      <button
+                        type="button"
+                        data-menu-outils-extra="true"
+                        onClick={() => {
+                          setMenuOutilsOuvert(false);
+                          setUtilisateurActif(null);
+                          setVue('accueil');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-[#ef233c] hover:bg-[#ef233c]/10 text-xs font-bold flex items-center gap-2"
+                      >
+                        <LogOut className="w-4 h-4 shrink-0" />
+                        <span>Déconnexion</span>
+                      </button>
+                    )}
                   <button onClick={() => { setMenuOutilsOuvert(false); setVue('vendeur'); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--brand-soft)] flex items-center justify-between">
                     <span>Espace Vendeur</span>
                     <Store className="w-3.5 h-3.5 text-[#ef233c]" />
