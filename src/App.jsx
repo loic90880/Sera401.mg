@@ -1,3 +1,4 @@
+import { supabase } from './supabaseClient';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search, ShoppingCart, User, Store, Heart, Bell, Plus, Trash2, Edit3,
@@ -61,6 +62,29 @@ const lireFichierBase64 = (file) =>
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+
+const uploaderImageSupabase = async (file, dossier = 'divers') => {
+  if (!file) return '';
+  if (!supabase) return await lireFichierBase64(file);
+  try {
+    const ext = (file.name && file.name.split('.').pop()) || 'jpg';
+    const chemin = `${dossier}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await supabase.storage.from('media').upload(chemin, file, {
+      cacheControl: '3600',
+      upsert: false,
+    });
+    if (error) {
+      console.warn('Upload Storage fallback base64:', error.message);
+      return await lireFichierBase64(file);
+    }
+    const { data } = supabase.storage.from('media').getPublicUrl(chemin);
+    return data?.publicUrl || (await lireFichierBase64(file));
+  } catch (err) {
+    console.warn('Erreur upload image:', err);
+    return await lireFichierBase64(file);
+  }
+};
+
 
 const chargerStorage = (cle, defaut) => {
   try {
@@ -144,6 +168,59 @@ export default function App() {
   useEffect(() => { localStorage.setItem('sera401mg_shops', JSON.stringify(boutiques)); }, [boutiques]);
   useEffect(() => { localStorage.setItem('sera401mg_products', JSON.stringify(produits)); }, [produits]);
   useEffect(() => { localStorage.setItem('sera401mg_orders', JSON.stringify(commandes)); }, [commandes]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let actif = true;
+    (async () => {
+      try {
+        const [resShops, resProds, resOrders] = await Promise.all([
+          supabase.from('shops').select('id, raw'),
+          supabase.from('products').select('id, raw'),
+          supabase.from('orders').select('id, raw'),
+        ]);
+        if (!actif) return;
+        if (!resShops.error && Array.isArray(resShops.data) && resShops.data.length > 0) {
+          setBoutiques(resShops.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
+        }
+        if (!resProds.error && Array.isArray(resProds.data) && resProds.data.length > 0) {
+          setProduits(resProds.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
+        }
+        if (!resOrders.error && Array.isArray(resOrders.data) && resOrders.data.length > 0) {
+          setCommandes(resOrders.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
+        }
+      } catch (e) {
+        console.warn('Sync Supabase initial:', e);
+      }
+    })();
+    return () => { actif = false; };
+  }, []);
+
+  const syncTableSupabase = async (table, items) => {
+    if (!supabase || !Array.isArray(items)) return;
+    try {
+      const rows = items.filter((it) => it && it.id).map((it) => ({ id: String(it.id), raw: it, updated_at: new Date().toISOString() }));
+      if (rows.length > 0) {
+        await supabase.from(table).upsert(rows, { onConflict: 'id' });
+      }
+      const { data: existing } = await supabase.from(table).select('id');
+      if (Array.isArray(existing)) {
+        const keepIds = new Set(rows.map((r) => r.id));
+        const toDelete = existing.map((e) => e.id).filter((id) => !keepIds.has(id));
+        if (toDelete.length > 0) {
+          await supabase.from(table).delete().in('id', toDelete);
+        }
+      }
+    } catch (e) {
+      console.warn('Sync table ' + table + ':', e);
+    }
+  };
+
+  useEffect(() => { const t = setTimeout(() => syncTableSupabase('shops', boutiques), 250); return () => clearTimeout(t); }, [boutiques]);
+  useEffect(() => { const t = setTimeout(() => syncTableSupabase('products', produits), 250); return () => clearTimeout(t); }, [produits]);
+  useEffect(() => { const t = setTimeout(() => syncTableSupabase('orders', commandes), 250); return () => clearTimeout(t); }, [commandes]);
+
+
   useEffect(() => { localStorage.setItem('sera401mg_cart', JSON.stringify(panier)); }, [panier]);
   useEffect(() => { localStorage.setItem('sera401mg_wishlist', JSON.stringify(favoris)); }, [favoris]);
   useEffect(() => { localStorage.setItem('sera401mg_reviews', JSON.stringify(avis)); }, [avis]);
@@ -459,7 +536,7 @@ export default function App() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">Logo de la boutique</label>
-              <input type="file" accept="image/*" onChange={async (e) => setFormBoutique({ ...formBoutique, logo: await lireFichierBase64(e.target.files[0]) })} className="w-full text-xs text-gray-500" />
+              <input type="file" accept="image/*" onChange={async (e) => setFormBoutique({ ...formBoutique, logo: await uploaderImageSupabase(e.target.files[0], 'boutiques') })} className="w-full text-xs text-gray-500" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">Description *</label>
@@ -615,7 +692,7 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Photo</label>
-                <input type="file" accept="image/*" onChange={async (e) => setFormProduit({ ...formProduit, image: await lireFichierBase64(e.target.files[0]) })} className="w-full text-xs" />
+                <input type="file" accept="image/*" onChange={async (e) => setFormProduit({ ...formProduit, image: await uploaderImageSupabase(e.target.files[0], 'produits') })} className="w-full text-xs" />
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Description *</label>
@@ -849,7 +926,7 @@ export default function App() {
                   {modePaiement === 'automatique' ? (
                     <input required type="text" value={referencePaiement} onChange={(e) => setReferencePaiement(e.target.value)} placeholder="Référence transaction" className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
                   ) : (
-                    <input required type="file" accept="image/*" onChange={async (e) => setPreuvePaiement(await lireFichierBase64(e.target.files[0]))} className="w-full text-xs" />
+                    <input required type="file" accept="image/*" onChange={async (e) => setPreuvePaiement(await uploaderImageSupabase(e.target.files[0], 'paiements'))} className="w-full text-xs" />
                   )}
                 </div>
               )}

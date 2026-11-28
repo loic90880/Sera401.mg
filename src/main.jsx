@@ -1,9 +1,15 @@
 window.addEventListener('error', (event) => {
-  document.body.innerHTML = `<pre style="padding:16px;color:#b91c1c;background:#fef2f2;white-space:pre-wrap;">Erreur JS : ${event.message}\n${event.filename}:${event.lineno}</pre>`;
+  const detail = event.error?.stack || event.error?.message || '';
+  if (!detail && (!event.message || event.message === 'Script error.')) {
+    return;
+  }
+  document.body.innerHTML = `<pre style="padding:16px;color:#b91c1c;background:#fef2f2;white-space:pre-wrap;">Erreur JS : ${detail || event.message}\n${event.filename || ''}:${event.lineno || ''}</pre>`;
 });
 
 window.addEventListener('unhandledrejection', (event) => {
-  document.body.innerHTML = `<pre style="padding:16px;color:#b91c1c;background:#fef2f2;white-space:pre-wrap;">Promise rejetée : ${event.reason?.message || event.reason}</pre>`;
+  const detail = event.reason?.stack || event.reason?.message || event.reason || '';
+  if (!detail) return;
+  document.body.innerHTML = `<pre style="padding:16px;color:#b91c1c;background:#fef2f2;white-space:pre-wrap;">Promise rejetée : ${detail}</pre>`;
 });
 
 import { StrictMode } from 'react';
