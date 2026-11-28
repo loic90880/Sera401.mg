@@ -1641,6 +1641,17 @@ export default function App() {
               <User className="w-4 h-4" />
               {utilisateurActif && <span className="hidden sm:inline">{utilisateurActif.nom.split(' ')[0]}</span>}
             </button>
+            {utilisateurActif && (
+              <button
+                type="button"
+                onClick={() => { setUtilisateurActif(null); setVue('accueil'); }}
+                aria-label="Déconnexion"
+                title="Déconnexion"
+                className="h-8 sm:h-9 w-8 sm:w-9 rounded-xl border border-[var(--border-light)] bg-[var(--bg-card)] hover:border-[#ef233c] hover:text-[#ef233c] flex items-center justify-center shrink-0"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
