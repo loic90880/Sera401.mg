@@ -194,10 +194,11 @@ export default function App() {
     let actif = true;
     (async () => {
       try {
-        const [resShops, resProds, resOrders] = await Promise.all([
+        const [resShops, resProds, resOrders, resUsers] = await Promise.all([
           supabase.from('shops').select('id, raw'),
           supabase.from('products').select('id, raw'),
           supabase.from('orders').select('id, raw'),
+          supabase.from('users').select('id, raw'),
         ]);
         if (!actif) return;
         if (!resShops.error && Array.isArray(resShops.data) && resShops.data.length > 0) {
@@ -215,6 +216,12 @@ export default function App() {
         if (!resOrders.error && Array.isArray(resOrders.data) && resOrders.data.length > 0) {
           setCommandes((prev) => {
             const remote = resOrders.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
+            return remote.length > 0 ? remote : prev;
+          });
+        }
+        if (!resUsers.error && Array.isArray(resUsers.data) && resUsers.data.length > 0) {
+          setUtilisateurs((prev) => {
+            const remote = resUsers.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
             return remote.length > 0 ? remote : prev;
           });
         }
@@ -265,7 +272,8 @@ export default function App() {
     const t = setTimeout(() => syncTableSupabase('products', produits), 250);
     return () => clearTimeout(t);
   }, [produits, supabasePret]);
-  useEffect(() => { const t = setTimeout(() => syncTableSupabase('orders', commandes), 250); return () => clearTimeout(t); }, [commandes]);
+  useEffect(() => { if (!supabasePret) return; const t = setTimeout(() => syncTableSupabase('orders', commandes), 250); return () => clearTimeout(t); }, [commandes, supabasePret]);
+  useEffect(() => { if (!supabasePret) return; const t = setTimeout(() => syncTableSupabase('users', utilisateurs), 250); return () => clearTimeout(t); }, [utilisateurs, supabasePret]);
 
 
   useEffect(() => { localStorage.setItem('sera401mg_cart', JSON.stringify(panier)); }, [panier]);
