@@ -1727,20 +1727,8 @@ export default function App() {
           <div className="max-w-4xl mx-auto w-full px-3 sm:px-4 py-5 sm:py-8">
             <div className="flex items-center justify-between gap-3 mb-6">
               <div className="flex items-center justify-between gap-3 mb-6">
-    <h1 className="text-lg sm:text-2xl font-extrabold">Mon Panier</h1>
-    {panier.length > 0 && (
-      <button
-        type="button"
-        onClick={() => {
-          setPanier([]);
-          try { localStorage.removeItem("cart"); } catch {}
-        }}
-        className="px-3.5 py-2 rounded-xl border border-[#ef233c]/40 text-[#ef233c] hover:bg-[#ef233c]/10 text-xs sm:text-sm font-bold transition"
-      >
-        Vider tout le panier
-      </button>
-    )}
-  </div>
+    <div className="flex items-center justify-between gap-3 mb-6">
+      <h1 className="text-lg sm:text-2xl font-extrabold">Mon Panier</h1>
               {panier.length > 0 && (
                 <button
                   type="button"
@@ -1748,11 +1736,16 @@ export default function App() {
                     setPanier([]);
                     try { localStorage.removeItem("cart"); } catch {}
                   }}
-                  className="px-3.5 py-2 rounded-xl border border-[#ef233c]/40 text-[#ef233c] hover:bg-[#ef233c]/10 text-xs sm:text-sm font-bold transition"
+                  className="px-3 py-1.5 rounded-xl border border-[#ef233c]/40 text-[#ef233c] hover:bg-[#ef233c]/10 text-xs font-bold shrink-0 transition"
                 >
                   Vider tout le panier
                 </button>
               )}
+      
+    </div>
+    
+  </div>
+              
             </div>
             {panier.length === 0 ? (
               <div className="bg-[var(--bg-card)] rounded-3xl p-10 text-center border border-[var(--border-light)] text-[var(--text-muted)]">
