@@ -184,8 +184,13 @@ export default function App() {
   useEffect(() => { localStorage.setItem('sera401mg_products', JSON.stringify(produits)); }, [produits]);
   useEffect(() => { localStorage.setItem('sera401mg_orders', JSON.stringify(commandes)); }, [commandes]);
 
+  const [supabasePret, setSupabasePret] = useState(false);
+
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setSupabasePret(true);
+      return;
+    }
     let actif = true;
     (async () => {
       try {
@@ -195,31 +200,33 @@ export default function App() {
           supabase.from('orders').select('id, raw'),
         ]);
         if (!actif) return;
-        if (!resShops.error && Array.isArray(resShops.data) && resShops.data.length > 0) {
+        if (!resShops.error && Array.isArray(resShops.data)) {
           setBoutiques(resShops.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
         }
-        if (!resProds.error && Array.isArray(resProds.data) && resProds.data.length > 0) {
+        if (!resProds.error && Array.isArray(resProds.data)) {
           setProduits(resProds.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
         }
-        if (!resOrders.error && Array.isArray(resOrders.data) && resOrders.data.length > 0) {
+        if (!resOrders.error && Array.isArray(resOrders.data)) {
           setCommandes(resOrders.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
         }
       } catch (e) {
         console.warn('Sync Supabase initial:', e);
+      } finally {
+        if (actif) setSupabasePret(true);
       }
     })();
     return () => { actif = false; };
   }, []);
 
   const syncTableSupabase = async (table, items) => {
-    if (!supabase || !Array.isArray(items)) return;
+    if (!supabase || !supabasePret || !Array.isArray(items)) return;
     try {
       const rows = items.filter((it) => it && it.id).map((it) => ({ id: String(it.id), raw: it, updated_at: new Date().toISOString() }));
       if (rows.length > 0) {
         await supabase.from(table).upsert(rows, { onConflict: 'id' });
       }
-      const { data: existing } = await supabase.from(table).select('id');
-      if (Array.isArray(existing)) {
+      const { data: existing, error: selectErr } = await supabase.from(table).select('id');
+      if (!selectErr && Array.isArray(existing)) {
         const keepIds = new Set(rows.map((r) => r.id));
         const toDelete = existing.map((e) => e.id).filter((id) => !keepIds.has(id));
         if (toDelete.length > 0) {
@@ -231,8 +238,17 @@ export default function App() {
     }
   };
 
-  useEffect(() => { const t = setTimeout(() => syncTableSupabase('shops', boutiques), 250); return () => clearTimeout(t); }, [boutiques]);
-  useEffect(() => { const t = setTimeout(() => syncTableSupabase('products', produits), 250); return () => clearTimeout(t); }, [produits]);
+  useEffect(() => {
+    if (!supabasePret) return;
+    const t = setTimeout(() => syncTableSupabase('shops', boutiques), 250);
+    return () => clearTimeout(t);
+  }, [boutiques, supabasePret]);
+
+  useEffect(() => {
+    if (!supabasePret) return;
+    const t = setTimeout(() => syncTableSupabase('products', produits), 250);
+    return () => clearTimeout(t);
+  }, [produits, supabasePret]);
   useEffect(() => { const t = setTimeout(() => syncTableSupabase('orders', commandes), 250); return () => clearTimeout(t); }, [commandes]);
 
 
