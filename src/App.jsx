@@ -200,14 +200,23 @@ export default function App() {
           supabase.from('orders').select('id, raw'),
         ]);
         if (!actif) return;
-        if (!resShops.error && Array.isArray(resShops.data)) {
-          setBoutiques(resShops.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
+        if (!resShops.error && Array.isArray(resShops.data) && resShops.data.length > 0) {
+          setBoutiques((prev) => {
+            const remote = resShops.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
+            return remote.length > 0 ? remote : prev;
+          });
         }
-        if (!resProds.error && Array.isArray(resProds.data)) {
-          setProduits(resProds.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
+        if (!resProds.error && Array.isArray(resProds.data) && resProds.data.length > 0) {
+          setProduits((prev) => {
+            const remote = resProds.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
+            return remote.length > 0 ? remote : prev;
+          });
         }
-        if (!resOrders.error && Array.isArray(resOrders.data)) {
-          setCommandes(resOrders.data.map((r) => ({ ...r.raw, id: r.raw?.id || r.id })));
+        if (!resOrders.error && Array.isArray(resOrders.data) && resOrders.data.length > 0) {
+          setCommandes((prev) => {
+            const remote = resOrders.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
+            return remote.length > 0 ? remote : prev;
+          });
         }
       } catch (e) {
         console.warn('Sync Supabase initial:', e);
@@ -221,9 +230,16 @@ export default function App() {
   const syncTableSupabase = async (table, items) => {
     if (!supabase || !supabasePret || !Array.isArray(items)) return;
     try {
-      const rows = items.filter((it) => it && it.id).map((it) => ({ id: String(it.id), raw: it, updated_at: new Date().toISOString() }));
+      const rows = items
+        .filter((it) => it && it.id !== undefined && it.id !== null && it.id !== "")
+        .map((it) => {
+          const parsedId = table === "products" ? Number(it.id) : String(it.id);
+          const safeId = table === "products" ? (Number.isFinite(parsedId) && parsedId > 0 ? parsedId : Date.now()) : parsedId;
+          return { id: safeId, raw: { ...it, id: safeId }, updated_at: new Date().toISOString() };
+        });
       if (rows.length > 0) {
-        await supabase.from(table).upsert(rows, { onConflict: 'id' });
+        const { error: upErr } = await supabase.from(table).upsert(rows, { onConflict: "id" });
+        if (upErr) console.error("Erreur upsert " + table + ":", upErr.message, upErr);
       }
       const { data: existing, error: selectErr } = await supabase.from(table).select('id');
       if (!selectErr && Array.isArray(existing)) {
