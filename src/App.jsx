@@ -23,20 +23,34 @@ const CATEGORIES = [
 ];
 
 const VILLES_MADAGASCAR = [
-  { nom: 'Antananarivo', fraisDomicile: 5000, fraisRelais: 3000, transporteur: 'MadaExpress Tana' },
-  { nom: 'Mahajanga', fraisDomicile: 12000, fraisRelais: 8000, transporteur: 'Boeny Logistics' },
-  { nom: 'Toamasina', fraisDomicile: 12000, fraisRelais: 8000, transporteur: 'Est Rapide' },
-  { nom: 'Antsirabe', fraisDomicile: 9000, fraisRelais: 6000, transporteur: 'Vakinankaratra Fret' },
-  { nom: 'Fianarantsoa', fraisDomicile: 11000, fraisRelais: 7500, transporteur: 'Betsileo Transit' },
-  { nom: 'Toliara', fraisDomicile: 15000, fraisRelais: 10000, transporteur: 'Sud Express' },
-  { nom: 'Antsiranana', fraisDomicile: 16000, fraisRelais: 11000, transporteur: 'Nord Cargo' }
+  { nom: 'Mahajanga', fraisDomicile: 5000, fraisRelais: 2500, transporteur: 'Livraison Locale Majunga' }
+];
+
+const QUARTIERS_MAJUNGA = [
+  'Mahabibo',
+  'Amborovy',
+  'Tsararano',
+  'Marovato',
+  'Mangatokana',
+  'Abattoir',
+  'Antanimalandy',
+  'Tanambao Sotema',
+  'Ampisikina',
+  'Belobaka',
+  'Aranta',
+  'Majunga Be',
+  'Tsaramandroso',
+  'Morafeno',
+  'Mahavoky',
+  'Mangavato',
+  'Ambalavola'
 ];
 
 const METHODES_PAIEMENT = [
   { id: 'mvola', nom: 'MVola', code: '034 / 038', couleur: 'bg-yellow-500 text-black' },
   { id: 'orange', nom: 'Orange Money', code: '032 / 037', couleur: 'bg-orange-500 text-white' },
   { id: 'airtel', nom: 'Airtel Money', code: '033', couleur: 'bg-red-600 text-white' },
-  { id: 'cod', nom: 'Paiement à la livraison', code: 'Espèces', couleur: 'bg-emerald-600 text-white' },
+  { id: 'cod', nom: 'Paiement à la livraison', code: 'Espèces', couleur: 'bg-[#ef233c] text-white' },
   { id: 'virement', nom: 'Virement bancaire', code: 'BNI / BOA / BFV', couleur: 'bg-slate-700 text-white' }
 ];
 
@@ -126,7 +140,7 @@ export default function App() {
           nom: "Administrateur Sera 401",
           email: "loic90880@gmail.com",
           telephone: "",
-          ville: "Antananarivo",
+          ville: 'Mahajanga',
           quartier: "",
           motDePasse: "290402",
           role: "admin",
@@ -144,7 +158,7 @@ export default function App() {
   const [avis, setAvis] = useState(() => chargerStorage('reviews', []));
   const [notifications, setNotifications] = useState(() => chargerStorage('notifications', []));
 
-  const [vue, setVue] = useState(() => (chargerStorage('currentUser', null) ? 'accueil' : 'auth'));
+  const [vue, setVue] = useState('accueil');
   const [recherche, setRecherche] = useState('');
   const [categorieFiltre, setCategorieFiltre] = useState('Toutes');
   const [villeFiltre, setVilleFiltre] = useState('Toutes');
@@ -156,6 +170,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [themeClair, setThemeClair] = useState(() => chargerStorage('themeLight', false));
   const [menuOutilsOuvert, setMenuOutilsOuvert] = useState(false);
+  const [menuCompteOuvert, setMenuCompteOuvert] = useState(false);
   const [rechercheOuverte, setRechercheOuverte] = useState(false);
 
   useEffect(() => {
@@ -394,7 +409,7 @@ export default function App() {
 
   const VueAuthentification = () => {
     const [modeInscription, setModeInscription] = useState(false);
-    const [form, setForm] = useState({ nom: '', email: '', telephone: '', ville: 'Antananarivo', quartier: '', motDePasse: '', role: 'client' });
+    const [form, setForm] = useState({ nom: '', email: '', telephone: '', ville: 'Mahajanga', quartier: '', motDePasse: '', role: 'client' });
 
     const soumettre = (e) => {
       e.preventDefault();
@@ -451,7 +466,7 @@ export default function App() {
                 <input required type="text" value={form.quartier} onChange={(e) => setForm({ ...form, quartier: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setForm({ ...form, role: 'client' })} className={`py-2 px-3 rounded-xl text-xs font-bold border ${form.role === 'client' ? 'bg-emerald-50 border-emerald-600 text-emerald-700' : 'border-gray-200 text-gray-600'}`}>Client Acheteur</button>
+                <button type="button" onClick={() => setForm({ ...form, role: 'client' })} className={`py-2 px-3 rounded-xl text-xs font-bold border ${form.role === 'client' ? 'bg-[var(--brand-soft)] border-[#ef233c] text-[#ef233c]' : 'border-gray-200 text-gray-600'}`}>Client Acheteur</button>
                 <button type="button" onClick={() => setForm({ ...form, role: 'vendeur' })} className={`py-2 px-3 rounded-xl text-xs font-bold border ${form.role === 'vendeur' ? 'bg-orange-50 border-orange-500 text-orange-700' : 'border-gray-200 text-gray-600'}`}>Vendeur / Boutique</button>
               </div>
             </>
@@ -464,7 +479,7 @@ export default function App() {
             <label className="block text-xs font-semibold text-gray-700 mb-1">Mot de passe</label>
             <input required type="password" value={form.motDePasse} onChange={(e) => setForm({ ...form, motDePasse: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
           </div>
-          <button type="submit" className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md">
+          <button type="submit" className="w-full py-3 rounded-xl bg-[#ef233c] hover:bg-[#d90429] text-white font-bold text-sm shadow-md">
             {modeInscription ? "S'inscrire gratuitement" : 'Se connecter'}
           </button>
         </form>
@@ -482,13 +497,13 @@ export default function App() {
     const [formBoutique, setFormBoutique] = useState({
       nom: maBoutique?.nom || '',
       description: maBoutique?.description || '',
-      ville: maBoutique?.ville || utilisateurActif?.ville || 'Antananarivo',
+      ville: maBoutique?.ville || utilisateurActif?.ville || 'Mahajanga',
       telephonePaiement: maBoutique?.telephonePaiement || utilisateurActif?.telephone || '',
       logo: maBoutique?.logo || ''
     });
     const [formProduit, setFormProduit] = useState({
       id: null, nom: '', categorie: CATEGORIES[0], prix: '', promo: 0, stock: 1,
-      ville: maBoutique?.ville || 'Antananarivo', description: '', image: ''
+      ville: maBoutique?.ville || 'Mahajanga', description: '', image: ''
     });
 
     if (!utilisateurActif) {
@@ -497,7 +512,7 @@ export default function App() {
           <Store className="w-12 h-12 text-orange-500 mx-auto mb-3" />
           <h2 className="text-xl font-bold text-gray-900">Ouvrez votre boutique sur {BRAND}</h2>
           <p className="text-sm text-gray-500 mt-2 mb-5">Connectez-vous ou inscrivez-vous gratuitement pour vendre vos produits.</p>
-          <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">Connexion / Inscription</button>
+          <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Connexion / Inscription</button>
         </div>
       );
     }
@@ -582,34 +597,22 @@ export default function App() {
       <div className="max-w-7xl mx-auto w-full px-3 sm:px-4 py-4 sm:py-6">
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-100 overflow-hidden flex items-center justify-center">
-              {maBoutique.logo ? <img src={maBoutique.logo} alt="" className="w-full h-full object-cover" /> : <Store className="w-8 h-8 text-emerald-700" />}
+            <div className="w-16 h-16 rounded-2xl bg-[var(--brand-soft)] overflow-hidden flex items-center justify-center">
+              {maBoutique.logo ? <img src={maBoutique.logo} alt="" className="w-full h-full object-cover" /> : <Store className="w-8 h-8 text-[#ef233c]" />}
             </div>
             <div>
               <h1 className="text-xl font-extrabold text-gray-900">{maBoutique.nom}</h1>
               <p className="text-xs text-gray-500">{maBoutique.ville} • {maBoutique.telephonePaiement}</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'apercu', label: 'Tableau de bord' },
-              { id: 'produits', label: `Produits (${mesProduits.length})` },
-              { id: 'publier', label: '+ Publier' },
-              { id: 'commandes', label: `Commandes (${mesCommandesVendeur.length})` },
-              { id: 'parametres', label: 'Paramètres' }
-            ].map((t) => (
-              <button key={t.id} onClick={() => setOngletVendeur(t.id)} className={`px-4 py-2 rounded-xl text-xs font-bold ${ongletVendeur === t.id ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
-                {t.label}
-              </button>
-            ))}
-          </div>
+
         </div>
 
         {ongletVendeur === 'apercu' && (
           <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-gray-100">
               <span className="text-xs font-semibold text-gray-500">Revenus confirmés</span>
-              <p className="text-lg sm:text-2xl font-extrabold text-emerald-700 mt-1">{formatMGA(revenuTotal)}</p>
+              <p className="text-lg sm:text-2xl font-extrabold text-[#ef233c] mt-1">{formatMGA(revenuTotal)}</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-gray-100">
               <span className="text-xs font-semibold text-gray-500">Commandes</span>
@@ -641,7 +644,7 @@ export default function App() {
                 {mesProduits.map((p) => (
                   <tr key={p.id}>
                     <td className="p-4 font-semibold">{p.nom}</td>
-                    <td className="p-4 font-bold text-emerald-700">{formatMGA(p.prix)} {p.promo > 0 && `(-${p.promo}%)`}</td>
+                    <td className="p-4 font-bold text-[#ef233c]">{formatMGA(p.prix)} {p.promo > 0 && `(-${p.promo}%)`}</td>
                     <td className="p-4">{p.stock}</td>
                     <td className="p-4 text-right space-x-2">
                       <button onClick={() => { setFormProduit(p); setOngletVendeur('publier'); }} className="p-2 rounded-lg bg-blue-50 text-blue-600"><Edit3 className="w-4 h-4" /></button>
@@ -698,7 +701,7 @@ export default function App() {
                 <label className="block text-xs font-semibold mb-1">Description *</label>
                 <textarea required rows={3} value={formProduit.description} onChange={(e) => setFormProduit({ ...formProduit, description: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
               </div>
-              <button type="submit" className="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm">Enregistrer</button>
+              <button type="submit" className="w-full py-3 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
             </form>
           </div>
         )}
@@ -714,20 +717,20 @@ export default function App() {
                   </div>
                   <div className="text-right">
                     <span className="px-3 py-1 rounded-full bg-orange-100 text-orange-800 text-xs font-bold">{cmd.statut}</span>
-                    <p className="text-sm font-extrabold text-emerald-700 mt-1">{formatMGA(cmd.total)}</p>
+                    <p className="text-sm font-extrabold text-[#ef233c] mt-1">{formatMGA(cmd.total)}</p>
                   </div>
                 </div>
                 <div className="bg-gray-50 p-3 rounded-xl text-xs flex flex-wrap justify-between items-center gap-2">
                   <span>Paiement : <strong>{cmd.methodePaiement}</strong> ({cmd.modePaiement}) {cmd.referencePaiement && `• Réf: ${cmd.referencePaiement}`}</span>
                   {cmd.preuvePaiement && (
-                    <a href={cmd.preuvePaiement} download={`preuve_${cmd.id.slice(-6)}.png`} className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold">
+                    <a href={cmd.preuvePaiement} download={`preuve_${cmd.id.slice(-6)}.png`} className="px-3 py-1 rounded-lg bg-[#ef233c] text-white font-bold">
                       Télécharger preuve
                     </a>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-2 border-t">
                   {STATUTS_COMMANDE.map((st) => (
-                    <button key={st} onClick={() => changerStatutCommande(cmd, st)} className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${cmd.statut === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-600 border-gray-200'}`}>
+                    <button key={st} onClick={() => changerStatutCommande(cmd, st)} className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${cmd.statut === st ? 'bg-[#ef233c] text-white border-[#ef233c]' : 'bg-white text-gray-600 border-gray-200'}`}>
                       {st}
                     </button>
                   ))}
@@ -744,7 +747,7 @@ export default function App() {
               <input required type="text" value={formBoutique.nom} onChange={(e) => setFormBoutique({ ...formBoutique, nom: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
               <input required type="tel" value={formBoutique.telephonePaiement} onChange={(e) => setFormBoutique({ ...formBoutique, telephonePaiement: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
               <textarea rows={3} value={formBoutique.description} onChange={(e) => setFormBoutique({ ...formBoutique, description: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-              <button type="submit" className="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm">Enregistrer</button>
+              <button type="submit" className="w-full py-3 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
             </form>
           </div>
         )}
@@ -753,7 +756,7 @@ export default function App() {
   };
 
   const VueCheckout = () => {
-    const [ville, setVille] = useState(utilisateurActif?.ville || 'Antananarivo');
+    const [ville, setVille] = useState(utilisateurActif?.ville || 'Mahajanga');
     const [quartier, setQuartier] = useState(utilisateurActif?.quartier || '');
     const [typeLivraison, setTypeLivraison] = useState('domicile');
     const [methode, setMethode] = useState('mvola');
@@ -765,7 +768,7 @@ export default function App() {
       return (
         <div className="max-w-md mx-auto my-12 bg-white p-8 rounded-3xl text-center shadow">
           <h2 className="text-lg font-bold mb-3">Connectez-vous pour commander</h2>
-          <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">Connexion</button>
+          <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Connexion</button>
         </div>
       );
     }
@@ -886,22 +889,41 @@ export default function App() {
         <form onSubmit={validerCommande} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-white p-6 rounded-3xl border border-gray-100 space-y-4">
-              <h2 className="font-bold flex items-center gap-2"><Truck className="w-5 h-5 text-emerald-600" /> Livraison</h2>
+              <h2 className="font-bold flex items-center gap-2"><Truck className="w-5 h-5 text-[#ef233c]" /> Livraison</h2>
               <div className="grid grid-cols-2 gap-3">
-                <button type="button" onClick={() => setTypeLivraison('domicile')} className={`p-3 rounded-2xl border text-left ${typeLivraison === 'domicile' ? 'border-emerald-600 bg-emerald-50' : 'border-gray-200'}`}>
+                <button type="button" onClick={() => setTypeLivraison('domicile')} className={`p-3 rounded-2xl border text-left ${typeLivraison === 'domicile' ? 'border-[#ef233c] bg-[var(--brand-soft)]' : 'border-gray-200'}`}>
                   <p className="font-bold text-xs">À domicile</p>
-                  <p className="text-xs text-emerald-700 font-semibold">{formatMGA(infoVille.fraisDomicile)}</p>
+                  <p className="text-xs text-[#ef233c] font-semibold">{formatMGA(infoVille.fraisDomicile)}</p>
                 </button>
-                <button type="button" onClick={() => setTypeLivraison('relais')} className={`p-3 rounded-2xl border text-left ${typeLivraison === 'relais' ? 'border-emerald-600 bg-emerald-50' : 'border-gray-200'}`}>
+                <button type="button" onClick={() => setTypeLivraison('relais')} className={`p-3 rounded-2xl border text-left ${typeLivraison === 'relais' ? 'border-[#ef233c] bg-[var(--brand-soft)]' : 'border-gray-200'}`}>
                   <p className="font-bold text-xs">Point relais</p>
-                  <p className="text-xs text-emerald-700 font-semibold">{formatMGA(infoVille.fraisRelais)}</p>
+                  <p className="text-xs text-[#ef233c] font-semibold">{formatMGA(infoVille.fraisRelais)}</p>
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <select value={ville} onChange={(e) => setVille(e.target.value)} className="px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
-                  {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
-                </select>
-                <input required type="text" value={quartier} onChange={(e) => setQuartier(e.target.value)} placeholder="Quartier / Point relais" className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <select value="Mahajanga" disabled className="px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 font-semibold">
+                    <option value="Mahajanga">Mahajanga (100% Local)</option>
+                  </select>
+                  <select
+                    value={QUARTIERS_MAJUNGA.includes(quartier) ? quartier : ''}
+                    onChange={(e) => { if (e.target.value) setQuartier(e.target.value); }}
+                    className="px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white"
+                  >
+                    <option value="">Choisir un quartier à Majunga...</option>
+                    {QUARTIERS_MAJUNGA.map((q) => (
+                      <option key={q} value={q}>{q}</option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  required
+                  type="text"
+                  value={quartier}
+                  onChange={(e) => setQuartier(e.target.value)}
+                  placeholder="Adresse exacte / Quartier à Majunga / Point relais"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm"
+                />
               </div>
               <p className="text-xs text-gray-500">Transporteur : <strong>{infoVille.transporteur}</strong></p>
             </div>
@@ -920,8 +942,8 @@ export default function App() {
               {methode !== 'cod' && (
                 <div className="pt-3 border-t space-y-3">
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => setModePaiement('automatique')} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border ${modePaiement === 'automatique' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200'}`}>Automatique (Réf.)</button>
-                    <button type="button" onClick={() => setModePaiement('manuel')} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border ${modePaiement === 'manuel' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200'}`}>Manuel (Preuve)</button>
+                    <button type="button" onClick={() => setModePaiement('automatique')} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border ${modePaiement === 'automatique' ? 'bg-[#ef233c] text-white border-[#ef233c]' : 'border-gray-200'}`}>Automatique (Réf.)</button>
+                    <button type="button" onClick={() => setModePaiement('manuel')} className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border ${modePaiement === 'manuel' ? 'bg-[#ef233c] text-white border-[#ef233c]' : 'border-gray-200'}`}>Manuel (Preuve)</button>
                   </div>
                   {modePaiement === 'automatique' ? (
                     <input required type="text" value={referencePaiement} onChange={(e) => setReferencePaiement(e.target.value)} placeholder="Référence transaction" className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
@@ -936,7 +958,7 @@ export default function App() {
           <div className="bg-white p-6 rounded-3xl border border-gray-100 h-fit space-y-4">
             <div className="flex justify-between text-xs"><span>Articles</span><span>{formatMGA(totalPanier)}</span></div>
             <div className="flex justify-between text-xs"><span>Livraison</span><span>{formatMGA(fraisLivraison)}</span></div>
-            <div className="flex justify-between font-extrabold text-base border-t pt-3"><span>Total</span><span className="text-emerald-700">{formatMGA(totalGlobal)}</span></div>
+            <div className="flex justify-between font-extrabold text-base border-t pt-3"><span>Total</span><span className="text-[#ef233c]">{formatMGA(totalGlobal)}</span></div>
             <button type="submit" className="w-full py-3 rounded-xl bg-orange-500 text-white font-bold text-sm">Confirmer la commande</button>
           </div>
         </form>
@@ -947,13 +969,13 @@ export default function App() {
   const VueEspaceClient = () => {
     const [profilForm, setProfilForm] = useState({
       nom: utilisateurActif?.nom || '', telephone: utilisateurActif?.telephone || '',
-      ville: utilisateurActif?.ville || 'Antananarivo', quartier: utilisateurActif?.quartier || ''
+      ville: utilisateurActif?.ville || 'Mahajanga', quartier: utilisateurActif?.quartier || ''
     });
 
     if (!utilisateurActif) {
       return (
         <div className="max-w-md mx-auto my-12 bg-white p-8 rounded-3xl text-center shadow">
-          <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">Se connecter</button>
+          <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Se connecter</button>
         </div>
       );
     }
@@ -976,7 +998,7 @@ export default function App() {
               { id: 'notifications', label: `Notifications (${mesNotifications.length})` },
               { id: 'profil', label: 'Profil' }
             ].map((t) => (
-              <button key={t.id} onClick={() => setOngletClient(t.id)} className={`px-4 py-2 rounded-xl text-xs font-bold ${ongletClient === t.id ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-700'}`}>
+              <button key={t.id} onClick={() => setOngletClient(t.id)} className={`px-4 py-2 rounded-xl text-xs font-bold ${ongletClient === t.id ? 'bg-[#ef233c] text-white' : 'bg-gray-100 text-gray-700'}`}>
                 {t.label}
               </button>
             ))}
@@ -989,10 +1011,10 @@ export default function App() {
               <div key={cmd.id} className="bg-white rounded-2xl p-5 border border-gray-100 space-y-2">
                 <div className="flex justify-between">
                   <span className="font-bold text-sm">#{cmd.id.slice(-6)} • {cmd.date}</span>
-                  <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">{cmd.statut}</span>
+                  <span className="px-3 py-1 rounded-full bg-[var(--brand-soft)] text-[#ef233c] text-xs font-bold">{cmd.statut}</span>
                 </div>
                 <p className="text-xs text-gray-500">{cmd.typeLivraison} : {cmd.ville}, {cmd.quartier} ({cmd.transporteur})</p>
-                <p className="text-sm font-extrabold text-emerald-700">{formatMGA(cmd.total)}</p>
+                <p className="text-sm font-extrabold text-[#ef233c]">{formatMGA(cmd.total)}</p>
                 {cmd.lienUssdOrange && (
                   <div className="pt-2">
                     <a
@@ -1019,7 +1041,7 @@ export default function App() {
             {mesCommandes.map((c) => (
               <div key={c.id} className="flex justify-between py-2 border-b">
                 <span>#{c.id.slice(-6)} — {c.methodePaiement} ({c.modePaiement})</span>
-                <span className="font-bold text-emerald-700">{formatMGA(c.total)}</span>
+                <span className="font-bold text-[#ef233c]">{formatMGA(c.total)}</span>
               </div>
             ))}
           </div>
@@ -1050,7 +1072,7 @@ export default function App() {
               {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
             </select>
             <input required type="text" value={profilForm.quartier} onChange={(e) => setProfilForm({ ...profilForm, quartier: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-            <button type="submit" className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">Enregistrer</button>
+            <button type="submit" className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
           </form>
         )}
       </div>
@@ -1210,7 +1232,7 @@ export default function App() {
           <p className="text-sm text-gray-500">Connectez-vous avec le compte administrateur pour gérer {BRAND}.</p>
           <button
             onClick={() => setVue("auth")}
-            className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold"
+            className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white text-sm font-bold"
           >
             Se connecter
           </button>
@@ -1288,7 +1310,7 @@ export default function App() {
       <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 shadow-sm flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="inline-block px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-extrabold mb-2">
+            <span className="inline-block px-3 py-1 rounded-full bg-[var(--brand-soft)] text-[#ef233c] text-xs font-extrabold mb-2">
               Administration • {BRAND}
             </span>
             <h1 className="text-lg sm:text-2xl font-extrabold text-gray-900">Tableau de bord Administrateur</h1>
@@ -1309,7 +1331,7 @@ export default function App() {
                 onClick={() => setOngletAdmin(tab.id)}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
                   ongletAdmin === tab.id
-                    ? "bg-emerald-600 text-white"
+                    ? "bg-[#ef233c] text-white"
                     : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                 }`}
               >
@@ -1338,7 +1360,7 @@ export default function App() {
           </div>
           <div className="bg-white rounded-2xl p-4 border border-gray-100 col-span-2 lg:col-span-1">
             <p className="text-xs text-gray-500">Volume commandes</p>
-            <p className="text-xl font-extrabold text-emerald-700 mt-1">
+            <p className="text-xl font-extrabold text-[#ef233c] mt-1">
               {totalVolumeCommandes.toLocaleString("fr-FR")} Ar
             </p>
           </div>
@@ -1357,7 +1379,7 @@ export default function App() {
                       <p className="font-bold text-gray-800">#{String(c.id).slice(-6)} • {c.clientNom || "Client"}</p>
                       <p className="text-gray-500">{c.modePaiement || "Mobile Money"} • {Number(c.total || 0).toLocaleString("fr-FR")} Ar</p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold">
+                    <span className="px-2.5 py-1 rounded-lg bg-[var(--brand-soft)] text-[#ef233c] font-bold">
                       {c.statut || "En attente"}
                     </span>
                   </div>
@@ -1402,7 +1424,7 @@ export default function App() {
                         <strong className="text-gray-800">{Number(c.total || 0).toLocaleString("fr-FR")} Ar</strong>
                       </p>
                       {c.referencePaiement && (
-                        <p className="text-emerald-700 font-semibold mt-0.5">Réf. paiement : {c.referencePaiement}</p>
+                        <p className="text-[#ef233c] font-semibold mt-0.5">Réf. paiement : {c.referencePaiement}</p>
                       )}
                     </div>
                     <select
@@ -1434,7 +1456,7 @@ export default function App() {
                       <p className="font-extrabold text-gray-900">{b.nom}</p>
                       <p className="text-gray-500">
                         {b.ville || "Madagascar"} • Paiement : {b.telephonePaiement || "Non défini"} • Statut :{" "}
-                        <span className="font-bold text-emerald-700">{b.statut || "active"}</span>
+                        <span className="font-bold text-[#ef233c]">{b.statut || "active"}</span>
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-0.5">
@@ -1537,7 +1559,7 @@ export default function App() {
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--bg-page)] text-[var(--text-main)] flex flex-col transition-colors">
       {toast && (
-        <div className={`fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl shadow-2xl text-white text-xs font-bold flex items-center gap-2 ${toast.type === 'erreur' ? 'bg-red-600' : 'bg-emerald-600'}`}>
+        <div className={`fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl shadow-2xl text-white text-xs font-bold flex items-center gap-2 ${toast.type === 'erreur' ? 'bg-red-600' : 'bg-[#ef233c]'}`}>
           <CheckCircle className="w-4 h-4" /> {toast.message}
         </div>
       )}
@@ -1563,75 +1585,7 @@ export default function App() {
               <Search className="w-4 h-4" />
             </button>
 
-            <div className="relative">
-              <button
-                onClick={() => setMenuOutilsOuvert((v) => !v)}
-                className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-full bg-[var(--bg-card)] border border-[var(--border-light)] flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold text-[var(--text-main)] hover:border-[#ef233c]/50 shrink-0"
-              >
-                <span className="grid grid-cols-2 gap-0.5">
-                  <span className="w-1.5 h-1.5 rounded-[2px] bg-[#ef233c]" />
-                  <span className="w-1.5 h-1.5 rounded-[2px] bg-[#ef233c]" />
-                  <span className="w-1.5 h-1.5 rounded-[2px] bg-[#ef233c]" />
-                  <span className="w-1.5 h-1.5 rounded-[2px] bg-[#ef233c]" />
-                </span>
-                <span>Outils</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-              </button>
 
-              {menuOutilsOuvert && (
-                <div
-                  onMouseLeave={() => setMenuOutilsOuvert(false)}
-                  className="absolute left-0 mt-2 w-52 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-light)] shadow-2xl p-1.5 z-50 text-xs font-semibold space-y-1"
-                >
-                  <button onClick={() => { setMenuOutilsOuvert(false); setVue('catalogue'); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--brand-soft)] flex items-center justify-between">
-                    <span>Toutes les annonces</span>
-                    <span className="text-[#ef233c] font-bold">{produits.length}</span>
-                  </button>
-                    <div data-menu-outils-extra="true" className="my-1 border-t border-[var(--border-light)]" />
-                    <button
-                      type="button"
-                      data-menu-outils-extra="true"
-                      onClick={() => { setMenuOutilsOuvert((prev) => !prev); setMenuOutilsOuvert(false); }}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--bg-surface)] text-xs font-bold flex items-center justify-between"
-                    >
-                      <span>Mode sombre</span>
-                      <span className="text-[11px] opacity-75">Thème</span>
-                    </button>
-                    {utilisateurActif && (
-                      <button
-                        type="button"
-                        data-menu-outils-extra="true"
-                        onClick={() => {
-                          setMenuOutilsOuvert(false);
-                          setUtilisateurActif(null);
-                          setVue('accueil');
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-xl text-[#ef233c] hover:bg-[#ef233c]/10 text-xs font-bold flex items-center gap-2"
-                      >
-                        <LogOut className="w-4 h-4 shrink-0" />
-                        <span>Déconnexion</span>
-                      </button>
-                    )}
-                  <button onClick={() => { setMenuOutilsOuvert(false); setVue('vendeur'); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--brand-soft)] flex items-center justify-between">
-                    <span>Espace Vendeur</span>
-                    <Store className="w-3.5 h-3.5 text-[#ef233c]" />
-                  </button>
-                  <button onClick={() => { setMenuOutilsOuvert(false); setVue('panier'); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--brand-soft)] flex items-center justify-between">
-                    <span>Mon Panier</span>
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#ef233c] text-white text-[10px]">{panier.reduce((s, i) => s + i.quantite, 0)}</span>
-                  </button>
-                  <button onClick={() => { setMenuOutilsOuvert(false); setOngletClient('commandes'); setVue(utilisateurActif ? 'client' : 'auth'); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--brand-soft)] flex items-center justify-between">
-                    <span>Suivi commandes</span>
-                    <Truck className="w-3.5 h-3.5 text-[var(--price-purple)]" />
-                  </button>
-                  {utilisateurActif?.role === 'admin' && (
-                    <button onClick={() => { setMenuOutilsOuvert(false); setVue('admin'); }} className="w-full text-left px-3 py-2 rounded-xl bg-[#ef233c]/15 text-[#ef233c] font-bold">
-                      Administration
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-0.5">
@@ -1659,24 +1613,20 @@ export default function App() {
             <div className="h-6 w-[1px] bg-[var(--border-light)] hidden sm:block" />
 
             <button
-              onClick={() => setVue(utilisateurActif ? 'client' : 'auth')}
+              onClick={() => {
+                if (!utilisateurActif) {
+                  setMenuCompteOuvert(false);
+                  setVue('auth');
+                } else {
+                  setMenuCompteOuvert((prev) => !prev);
+                }
+              }}
               aria-label="Compte utilisateur"
               className="h-8 sm:h-9 min-w-[36px] sm:min-w-[40px] px-2.5 rounded-xl border border-[#ef233c]/40 bg-[var(--bg-card)] hover:border-[#ef233c] flex items-center justify-center gap-1.5 text-xs font-bold shrink-0"
             >
               <User className="w-4 h-4" />
               {utilisateurActif && <span className="hidden sm:inline">{utilisateurActif.nom.split(' ')[0]}</span>}
             </button>
-            {utilisateurActif && (
-              <button
-                type="button"
-                onClick={() => { setUtilisateurActif(null); setVue('accueil'); }}
-                aria-label="Déconnexion"
-                title="Déconnexion"
-                className="h-8 sm:h-9 w-8 sm:w-9 rounded-xl border border-[var(--border-light)] bg-[var(--bg-card)] hover:border-[#ef233c] hover:text-[#ef233c] flex items-center justify-center shrink-0"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            )}
           </div>
         </div>
 
@@ -1840,57 +1790,7 @@ export default function App() {
         {vue === 'accueil' && (
           <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-8">
             {/* Grille 2 colonnes de tuiles rubriques inspirée des captures, adaptée à sera 401.mg */}
-            <section className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3.5">
-              <div
-                onClick={() => setVue('catalogue')}
-                className="rounded-2xl bg-[#181214] border border-[#ef233c]/25 p-4 flex flex-col justify-between min-h-[104px] cursor-pointer hover:border-[#ef233c] transition-colors"
-              >
-                <span className="text-xs font-extrabold tracking-wide text-[#ef233c] uppercase">{BRAND}</span>
-                <p className="text-xs sm:text-sm font-semibold text-gray-200 leading-snug">
-                  Tout Madagascar, en continu.
-                </p>
-              </div>
-
-              <button
-                onClick={() => setVue('catalogue')}
-                className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#9e4747] via-[#b8564f] to-[#6b2d2d] p-4 flex flex-col justify-between min-h-[104px] text-left group"
-              >
-                <Flame className="w-10 h-10 text-white/90 mx-auto my-auto group-hover:scale-110 transition-transform" />
-                <span className="text-xs sm:text-sm font-extrabold text-white">Offres Flash</span>
-              </button>
-
-              <button
-                onClick={() => { setCategorieFiltre('Toutes'); setVue('catalogue'); }}
-                className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#c96a73] via-[#9c4152] to-[#592533] p-4 flex flex-col justify-between min-h-[104px] text-left group"
-              >
-                <Tag className="w-10 h-10 text-white/90 mx-auto my-auto group-hover:scale-110 transition-transform" />
-                <span className="text-xs sm:text-sm font-extrabold text-white">Annonces</span>
-              </button>
-
-              <button
-                onClick={() => setVue('vendeur')}
-                className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#4d6366] via-[#374a4d] to-[#263436] p-4 flex flex-col justify-between min-h-[104px] text-left group"
-              >
-                <Store className="w-10 h-10 text-amber-300 mx-auto my-auto group-hover:scale-110 transition-transform" />
-                <span className="text-xs sm:text-sm font-extrabold text-white">Boutiques Pro</span>
-              </button>
-
-              <button
-                onClick={() => { setOngletClient('commandes'); setVue(utilisateurActif ? 'client' : 'auth'); }}
-                className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#2d3e59] via-[#1f2c42] to-[#151e2e] p-4 flex flex-col justify-between min-h-[104px] text-left group"
-              >
-                <Truck className="w-10 h-10 text-white/90 mx-auto my-auto group-hover:scale-110 transition-transform" />
-                <span className="text-xs sm:text-sm font-extrabold text-white">Livraison & Suivi</span>
-              </button>
-
-              <button
-                onClick={() => setVue('vendeur')}
-                className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#ff2a2a] to-[#cc1414] p-4 flex flex-col justify-between min-h-[104px] text-left group shadow-md"
-              >
-                <Plus className="w-10 h-10 text-white mx-auto my-auto group-hover:scale-110 transition-transform" />
-                <span className="text-xs sm:text-sm font-extrabold text-white">Vendre</span>
-              </button>
-            </section>
+            
 
             {/* Carte À la une / Paiement & Marketplace */}
             <section className="rounded-3xl bg-[var(--bg-card)] border border-[var(--border-light)] p-3.5 sm:p-4 flex items-center justify-between gap-3">
@@ -2047,10 +1947,10 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setVue('vendeur')}
+            onClick={() => setVue('promotions')}
             className="flex flex-col items-center py-1"
           >
-            <span className="px-3 py-1 rounded-full bg-[#ef233c] text-white text-[10px] font-extrabold shadow">Vendre</span>
+            <span className="px-3 py-1 rounded-full bg-[#ef233c] text-white text-[10px] font-extrabold shadow">Promotion</span>
           </button>
 
           <button
@@ -2075,6 +1975,102 @@ export default function App() {
           </button>
         </div>
       </nav>
+
+      {menuCompteOuvert && utilisateurActif && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]">
+          <div className="w-[84%] max-w-sm h-full bg-[var(--bg-surface)] text-[var(--text-main)] shadow-2xl border-l border-[var(--border-light)] flex flex-col overflow-y-auto">
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--border-light)]">
+              <span className="text-xs font-extrabold tracking-wider uppercase text-[#ef233c]">MON COMPTE</span>
+              <button
+                type="button"
+                aria-label="Fermer Mon compte"
+                onClick={() => setMenuCompteOuvert(false)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--bg-card)] text-lg font-bold"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4 flex-1 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-2xl border border-[var(--border-light)] bg-[var(--bg-card)]">
+                  <div className="font-extrabold text-sm">{utilisateurActif.nom}</div>
+                  <div className="text-[11px] uppercase tracking-wide opacity-70 mt-0.5">
+                    {utilisateurActif.role}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-[var(--border-light)] bg-[var(--bg-card)] divide-y divide-[var(--border-light)] overflow-hidden text-sm">
+                  <button
+                    type="button"
+                    onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('apercu'); setVue('vendeur'); }}
+                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
+                  >
+                    Tableau de bord
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('produits'); setVue('vendeur'); }}
+                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
+                  >
+                    Produits
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('publier'); setVue('vendeur'); }}
+                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
+                  >
+                    + Publier
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('commandes'); setVue('vendeur'); }}
+                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
+                  >
+                    Commandes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMenuCompteOuvert(false); setOngletClient('commandes'); setVue('client'); }}
+                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
+                  >
+                    Mes achats & profil
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('parametres'); setVue('vendeur'); }}
+                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
+                  >
+                    Paramètres
+                  </button>
+                  {utilisateurActif.role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => { setMenuCompteOuvert(false); setVue('admin'); }}
+                      className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-bold text-[#ef233c]"
+                    >
+                      Administration
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuCompteOuvert(false);
+                  setUtilisateurActif(null);
+                  setVue('accueil');
+                }}
+                className="w-full mt-4 py-2.5 px-4 rounded-xl border border-[#ef233c]/40 text-[#ef233c] hover:bg-[#ef233c]/10 text-xs font-extrabold flex items-center justify-center gap-2"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Déconnexion</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

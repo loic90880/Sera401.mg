@@ -60,3 +60,71 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Texte saisi en noir profond sur tous les champs */
+input, textarea, select {
+  color: #050505 !important;
+  -webkit-text-fill-color: #050505 !important;
+  caret-color: #050505 !important;
+  background-color: #ffffff;
+}
+input::placeholder, textarea::placeholder {
+  color: #6b7280 !important;
+  -webkit-text-fill-color: #6b7280 !important;
+}
+
+/* Texte noir profond (#050505) uniquement sur les éléments à l'intérieur d'un fond blanc en mode sombre */
+html:not(.theme-light) .bg-white h1,
+html:not(.theme-light) .bg-white h2,
+html:not(.theme-light) .bg-white h3,
+html:not(.theme-light) .bg-white h4,
+html:not(.theme-light) .bg-white p,
+html:not(.theme-light) .bg-white label,
+html:not(.theme-light) .bg-white span:not(.bg-\[\#ef233c\]):not(.bg-\[\#ef233c\] *) {
+  color: #050505 !important;
+  -webkit-text-fill-color: #050505 !important;
+}
+/* Mode sombre actif : barre de recherche et champs sans bande blanche, texte en blanc */
+html:not(.theme-light) input,
+html:not(.theme-light) textarea,
+html:not(.theme-light) select {
+  background-color: transparent !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff !important;
+}
+
+html:not(.theme-light) input::placeholder,
+html:not(.theme-light) textarea::placeholder {
+  color: #cbd5e1 !important;
+  -webkit-text-fill-color: #cbd5e1 !important;
+}
+
+html:not(.theme-light) select option {
+  background-color: #111827;
+  color: #ffffff;
+}
+
+/* Mode clair (.theme-light) : texte bien lisible */
+html.theme-light input,
+html.theme-light textarea,
+html.theme-light select {
+  color: #050505 !important;
+  -webkit-text-fill-color: #050505 !important;
+  caret-color: #050505 !important;
+}
+/* Correction des select/input dans les cartes claires (.bg-white) en mode sombre */
+html:not(.theme-light) .bg-white select,
+html:not(.theme-light) .bg-white input,
+html:not(.theme-light) .bg-white textarea {
+  background-color: #ffffff !important;
+  color: #050505 !important;
+  -webkit-text-fill-color: #050505 !important;
+  caret-color: #050505 !important;
+}
+
+html:not(.theme-light) .bg-white input::placeholder,
+html:not(.theme-light) .bg-white textarea::placeholder {
+  color: #475569 !important;
+  -webkit-text-fill-color: #475569 !important;
+}
