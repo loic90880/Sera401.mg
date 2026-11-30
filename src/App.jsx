@@ -316,9 +316,9 @@ export default function App() {
 
   const totalPanier = useMemo(() => {
     return panier.reduce((acc, item) => {
-      const prod = produits.find((p) => p.id === item.produitId);
+      const prod = produits.find((p) => String(p.id) === String(item.produitId));
       if (!prod) return acc;
-      const prixFinal = prod.promo > 0 ? prod.prix * (1 - prod.promo / 100) : prod.prix;
+      const prixFinal = (prod?.promo ?? 0) > 0 ? prod.prix * (1 - prod.promo / 100) : prod.prix;
       return acc + prixFinal * item.quantite;
     }, 0);
   }, [panier, produits]);
@@ -814,8 +814,8 @@ export default function App() {
       if (panier.length === 0) return;
 
       const articlesCommande = panier.map((item) => {
-        const prod = produits.find((p) => p.id === item.produitId);
-        const prixUnitaire = prod.promo > 0 ? Math.round(prod.prix * (1 - prod.promo / 100)) : prod.prix;
+        const prod = produits.find((p) => String(p.id) === String(item.produitId));
+        const prixUnitaire = (prod?.promo ?? 0) > 0 ? Math.round(prod.prix * (1 - prod.promo / 100)) : prod.prix;
         return { produitId: prod.id, boutiqueId: prod.boutiqueId, nom: prod.nom, quantite: item.quantite, prixUnitaire };
       });
 
@@ -1725,7 +1725,21 @@ export default function App() {
 
         {vue === 'panier' && (
           <div className="max-w-4xl mx-auto w-full px-3 sm:px-4 py-5 sm:py-8">
-            <h1 className="text-lg sm:text-2xl font-extrabold mb-6">Mon Panier</h1>
+            <div className="flex items-center justify-between gap-3 mb-6">
+              <h1 className="text-lg sm:text-2xl font-extrabold">Mon Panier</h1>
+              {panier.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPanier([]);
+                    try { localStorage.removeItem("cart"); } catch {}
+                  }}
+                  className="px-3.5 py-2 rounded-xl border border-[#ef233c]/40 text-[#ef233c] hover:bg-[#ef233c]/10 text-xs sm:text-sm font-bold transition"
+                >
+                  Vider tout le panier
+                </button>
+              )}
+            </div>
             {panier.length === 0 ? (
               <div className="bg-[var(--bg-card)] rounded-3xl p-10 text-center border border-[var(--border-light)] text-[var(--text-muted)]">
                 Votre panier est vide.
@@ -1734,9 +1748,9 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-3">
                   {panier.map((item) => {
-                    const prod = produits.find((p) => p.id === item.produitId);
+                    const prod = produits.find((p) => String(p.id) === String(item.produitId));
                     if (!prod) return null;
-                    const prixFinal = prod.promo > 0 ? Math.round(prod.prix * (1 - prod.promo / 100)) : prod.prix;
+                    const prixFinal = (prod?.promo ?? 0) > 0 ? Math.round(prod.prix * (1 - prod.promo / 100)) : prod.prix;
                     return (
                       <div key={item.produitId} className="bg-[var(--bg-card)] p-4 rounded-2xl border border-[var(--border-light)] flex justify-between items-center">
                         <div>
