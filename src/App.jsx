@@ -516,6 +516,52 @@ const VueEspaceClient = ({
   );
 };
 
+
+
+let derniereErreurNotif = "";
+const envoyerNotificationApp = async (titre, body = "") => {
+  derniereErreurNotif = "";
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    derniereErreurNotif = "Notification absente";
+    return false;
+  }
+  try {
+    let permission = Notification.permission;
+    if (permission === "default" && typeof Notification.requestPermission === "function") {
+      permission = await Notification.requestPermission();
+    }
+    if (permission !== "granted") {
+      derniereErreurNotif = "permission : " + permission;
+      return false;
+    }
+    if ("serviceWorker" in navigator) {
+      let reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+      if (!reg) {
+        reg = await navigator.serviceWorker.register("/sw.js").catch((err) => {
+          derniereErreurNotif = "SW : " + (err && err.message ? err.message : "échec");
+          return null;
+        });
+      }
+      if (reg) {
+        await navigator.serviceWorker.ready.catch(() => {});
+        if (typeof reg.showNotification === "function") {
+          await reg.showNotification(titre, {
+            body,
+            tag: "sera401-alert",
+            renotify: true
+          });
+          return true;
+        }
+      }
+    }
+    new Notification(titre, { body, tag: "sera401-alert" });
+    return true;
+  } catch (err) {
+    derniereErreurNotif = err && err.message ? err.message : "Non autorisé";
+    return false;
+  }
+};
+
 function App() {
   const [utilisateurs, setUtilisateurs] = useState(() => chargerStorage('users', []));
   useEffect(() => {
@@ -734,6 +780,7 @@ function App() {
   useEffect(() => { localStorage.setItem('sera401mg_notifications', JSON.stringify(notifications)); }, [notifications]);
 
   const notifierToast = (message, type = 'succes') => {
+
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
@@ -1683,6 +1730,171 @@ function App() {
     return () => { active = false; };
   }, [supabase, ongletAdmin]);
 
+
+
+  useEffect(() => {
+    if (!supabase || !utilisateurActif || utilisateurActif.role !== "admin") return;
+    let initProds = true;
+    let connusProds = new Set();
+    let initStatuts = true;
+    let statutsConnus = new Map();
+
+    const verifierProduitsEtStatutsVendeur = async () => {
+      const { data: prodData, error: prodErr } = await supabase.from("products").select("id, raw");
+      if (!prodErr && Array.isArray(prodData)) {
+        const ids = prodData.map((r) => String(r.id));
+        if (initProds) {
+          connusProds = new Set(ids);
+          initProds = false;
+        } else {
+          const nouveaux = prodData.filter((r) => !connusProds.has(String(r.id)));
+          ids.forEach((id) => connusProds.add(id));
+          if (nouveaux.length > 0) {
+            const p = nouveaux[0]?.raw || {};
+            const nomProd = p.nom || p.titre || "Nouveau produit";
+            const ok = await envoyerNotificationApp(
+              "Sera401.mg — Nouveau produit",
+              nouveaux.length > 1
+                ? nouvelles.length + " nouveaux produits publiés."
+                : "Produit '" + nomProd + "' ajouté sur la plateforme."
+            );
+            if (!ok) notifierToast("Nouveau produit : " + nomProd);
+          }
+        }
+      }
+
+      const { data: reqData, error: reqErr } = await supabase.from("vendor_requests").select("id, raw");
+      if (!reqErr && Array.isArray(reqData)) {
+        if (initStatuts) {
+          reqData.forEach((r) => {
+            const st = String(r?.raw?.statut || "");
+            statutsConnus.set(String(r.id), st);
+          });
+          initStatuts = false;
+        } else {
+          const changes = [];
+          reqData.forEach((r) => {
+            const id = String(r.id);
+            const st = String(r?.raw?.statut || "");
+            const prevSt = statutsConnus.get(id);
+            if (prevSt !== undefined && prevSt !== st) {
+              changes.push({ nom: r?.raw?.nomComplet || r?.raw?.nomBoutique || id, statut: st });
+            }
+            statutsConnus.set(id, st);
+          });
+          if (changes.length > 0) {
+            const ch = changes[0];
+            const ok = await envoyerNotificationApp(
+              "Sera401.mg — Statut demande vendeur",
+              changes.length > 1
+                ? changes.length + " demandes vendeur mises à jour."
+                : "Dossier de " + ch.nom + " : " + ch.statut + "."
+            );
+            if (!ok) notifierToast("Demande vendeur (" + ch.nom + ") : " + ch.statut);
+          }
+        }
+      }
+    };
+
+    verifierProduitsEtStatutsVendeur();
+    const timer = setInterval(verifierProduitsEtStatutsVendeur, 15000);
+    return () => clearInterval(timer);
+  }, [supabase, utilisateurActif]);
+
+  useEffect(() => {
+    if (!supabase || !utilisateurActif || utilisateurActif.role !== "admin") return;
+    let initOrders = true;
+    let connusOrders = new Set();
+    let initUsers = true;
+    let connusUsers = new Set();
+
+    const verifierNouvellesCommandesEtComptes = async () => {
+      const { data: ordData, error: ordErr } = await supabase.from("orders").select("id, raw");
+      if (!ordErr && Array.isArray(ordData)) {
+        const ids = ordData.map((r) => String(r.id));
+        if (initOrders) {
+          connusOrders = new Set(ids);
+          initOrders = false;
+        } else {
+          const nouvelles = ordData.filter((r) => !connusOrders.has(String(r.id)));
+          ids.forEach((id) => connusOrders.add(id));
+          if (nouvelles.length > 0) {
+            const c = nouvelles[0]?.raw || {};
+            const ref = c.numero || c.id || "commande";
+            const total = c.total ? " (" + c.total + " MGA)" : "";
+            const ok = await envoyerNotificationApp(
+              "Sera401.mg — Nouvelle commande",
+              nouvelles.length > 1
+                ? nouvelles.length + " nouvelles commandes reçues."
+                : "Commande #" + ref + " reçue" + total + "."
+            );
+            if (!ok) notifierToast("Nouvelle commande #" + ref + total);
+          }
+        }
+      }
+
+      const { data: usrData, error: usrErr } = await supabase.from("users").select("id, raw");
+      if (!usrErr && Array.isArray(usrData)) {
+        const ids = usrData.map((r) => String(r.id));
+        if (initUsers) {
+          connusUsers = new Set(ids);
+          initUsers = false;
+        } else {
+          const nouveaux = usrData.filter((r) => !connusUsers.has(String(r.id)));
+          ids.forEach((id) => connusUsers.add(id));
+          if (nouveaux.length > 0) {
+            const u = nouveaux[0]?.raw || {};
+            const nom = u.nom || u.email || "Nouvel utilisateur";
+            const role = u.role || "client";
+            const ok = await envoyerNotificationApp(
+              "Sera401.mg — Nouveau compte",
+              nouveaux.length > 1
+                ? nouvelles.length + " nouveaux comptes créés."
+                : nom + " (" + role + ") vient de s'inscrire."
+            );
+            if (!ok) notifierToast("Nouveau compte : " + nom + " (" + role + ")");
+          }
+        }
+      }
+    };
+
+    verifierNouvellesCommandesEtComptes();
+    const timer = setInterval(verifierNouvellesCommandesEtComptes, 15000);
+    return () => clearInterval(timer);
+  }, [supabase, utilisateurActif]);
+
+  useEffect(() => {
+    if (!supabase || !utilisateurActif || utilisateurActif.role !== "admin") return;
+    let initial = true;
+    let connus = new Set();
+    const verifierNouvellesDemandes = async () => {
+      const { data, error } = await supabase.from("vendor_requests").select("id, raw");
+      if (error || !Array.isArray(data)) return;
+      const idsActuels = data.map((r) => String(r.id));
+      if (initial) {
+        connus = new Set(idsActuels);
+        initial = false;
+        return;
+      }
+      const nouvelles = data.filter((r) => !connus.has(String(r.id)));
+      idsActuels.forEach((id) => connus.add(id));
+      if (nouvelles.length > 0) {
+        const premiere = nouvelles[0]?.raw || {};
+        const nom = premiere.nomComplet || premiere.nomBoutique || "Nouveau vendeur";
+        const ok = await envoyerNotificationApp(
+          "Sera401.mg — Nouvelle demande vendeur",
+          nouvelles.length > 1
+            ? nouvelles.length + " nouvelles demandes vendeur reçues."
+            : "Dossier de " + nom + " en attente de validation."
+        );
+        if (!ok) notifierToast("Nouvelle demande vendeur : " + nom);
+      }
+    };
+    verifierNouvellesDemandes();
+    const timer = setInterval(verifierNouvellesDemandes, 15000);
+    return () => clearInterval(timer);
+  }, [supabase, utilisateurActif]);
+
     if (!utilisateurActif || utilisateurActif.role !== "admin") {
       return (
         <div className="max-w-xl mx-auto my-12 bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 border border-gray-100 text-center space-y-4 shadow-sm">
@@ -1786,6 +1998,84 @@ function App() {
               Administration • {BRAND}
             </span>
             <h1 className="text-lg sm:text-2xl font-extrabold text-gray-900">Tableau de bord Administrateur</h1>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (typeof window === "undefined" || !("Notification" in window)) {
+                    notifierToast("Notifications non supportées sur ce navigateur.", "erreur");
+                    return;
+                  }
+                  const perm = await Notification.requestPermission();
+                  if (perm === "granted") {
+                    await envoyerNotificationApp("Sera401.mg", "Notifications activées avec succès.");
+                    notifierToast("Notifications activées.");
+                  } else {
+                    notifierToast("Permission notifications : " + perm + " (vérifiez les paramètres du navigateur).", "erreur");
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-gray-900 text-white"
+              >
+                Activer notifications
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const perm = typeof Notification !== "undefined" ? Notification.permission : "indisponible";
+                  const ok = await envoyerNotificationApp("Sera401.mg — Test", "Permission actuelle : " + perm);
+                  notifierToast(ok ? "Notification test envoyée (" + perm + ")" : "Toast repli (" + (derniereErreurNotif || perm) + ")");
+                }}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-300 text-gray-800 bg-white"
+              >
+                Tester notif
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const titre = "Sera401.mg — Nouvelle commande";
+                  const corps = "Commande #TEST-101 reçue (45 000 MGA).";
+                  const ok = await envoyerNotificationApp(titre, corps);
+                  notifierToast((ok ? "Notif : " : "Toast : ") + corps);
+                }}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-gray-200 text-gray-700 bg-gray-50"
+              >
+                Test commande
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const titre = "Sera401.mg — Nouveau compte";
+                  const corps = "Client Test (client) vient de s'inscrire.";
+                  const ok = await envoyerNotificationApp(titre, corps);
+                  notifierToast((ok ? "Notif : " : "Toast : ") + corps);
+                }}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-gray-200 text-gray-700 bg-gray-50"
+              >
+                Test compte
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const titre = "Sera401.mg — Nouvelle demande vendeur";
+                  const corps = "Dossier de Boutique Test en attente de validation.";
+                  const ok = await envoyerNotificationApp(titre, corps);
+                  notifierToast((ok ? "Notif : " : "Toast : ") + corps);
+                }}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-gray-200 text-gray-700 bg-gray-50"
+              >
+                Test vendeur
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const titre = "Sera401.mg — Nouveau produit";
+                  const corps = "Produit 'Article Test' ajouté sur la plateforme.";
+                  const ok = await envoyerNotificationApp(titre, corps);
+                  notifierToast((ok ? "Notif : " : "Toast : ") + corps);
+                }}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-gray-200 text-gray-700 bg-gray-50"
+              >
+                Test produit
+              </button>
             <p className="text-xs text-gray-500 mt-1">
               Connecté en tant que {utilisateurActif.nom} ({utilisateurActif.email})
             </p>
@@ -2118,7 +2408,8 @@ function App() {
             }
           };
           const exporterDossierZip = async (dem) => {
-            const baseNom = String(dem.nomComplet || dem.id || "dossier").replace(/[^a-zA-Z0-9_-]+/g, "_");
+            const vendeurPropre = String(dem.nomComplet || dem.nomBoutique || dem.id || "vendeur").trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "vendeur";
+            const baseNom = vendeurPropre + "_sera401.mg";
             const texte = [
               "DOSSIER DEMANDE VENDEUR",
               "=======================",
