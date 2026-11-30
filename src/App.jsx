@@ -6,7 +6,7 @@ import {
   CheckCircle, Truck, Package, CreditCard, MapPin, Star, DollarSign,
   AlertCircle, Eye, LogOut, ShieldCheck, Tag,
   ArrowUpRight, Menu, Sun, Moon, ChevronDown, Sparkles, Flame, Layers, ChevronLeft
-} from 'lucide-react';
+, Folder } from 'lucide-react';
 
 async function compresserEtUploaderDansMedia(
   supabase,
@@ -224,7 +224,299 @@ const LogoMarque = ({ onClick }) => (
   </button>
 );
 
-export default function App() {
+const BlocDevenirVendeurClient = ({
+  utilisateurActif,
+  demandesVendeur,
+  setDemandesVendeur,
+  formDemandeVendeur,
+  setFormDemandeVendeur,
+  uploadCinEtat,
+  setUploadCinEtat,
+  notifierToast,
+  VILLES_MADAGASCAR,
+  CATEGORIES,
+  supabase
+}) => {
+  const maDemande = (demandesVendeur || []).find((d) => d.userId === utilisateurActif?.id);
+
+  const soumettreDemandeVendeur = (e) => {
+    e.preventDefault();
+    if (!formDemandeVendeur?.cinRecto || !formDemandeVendeur?.cinVerso) {
+      notifierToast("Veuillez capturer le CIN recto et le CIN verso avec la caméra.", "erreur");
+      return;
+    }
+    const nouvelleDemande = {
+      id: "dem_" + Date.now(),
+      userId: utilisateurActif.id,
+      email: utilisateurActif.email,
+      ...formDemandeVendeur,
+      statut: "en_attente",
+      creeLe: new Date().toLocaleString("fr-FR")
+    };
+    setDemandesVendeur((prev) => [nouvelleDemande, ...(prev || []).filter((d) => d.userId !== utilisateurActif.id)]);
+    notifierToast("Votre dossier de demande vendeur a été envoyé à l'administrateur.");
+  };
+
+  if (maDemande && maDemande.statut === "en_attente") {
+    return (
+      <div className="bg-white p-6 rounded-3xl border border-amber-200 space-y-2 text-xs">
+        <p className="font-extrabold text-sm text-amber-700">Dossier en cours de validation</p>
+        <p className="text-gray-600">Boutique demandée : <span className="font-bold">{maDemande.nomBoutique}</span> ({maDemande.ville})</p>
+        <p className="text-gray-500">Seul un administrateur peut valider votre passage au rôle vendeur.</p>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={soumettreDemandeVendeur} className="bg-white p-6 rounded-3xl border border-gray-100 space-y-4 text-xs">
+      <h2 className="text-base font-extrabold text-gray-900">Formulaire de demande vendeur</h2>
+      {maDemande?.statut === "refusee" && (
+        <p className="p-3 rounded-xl bg-red-50 text-red-700 font-semibold">Votre précédente demande a été refusée. Vous pouvez soumettre un nouveau dossier.</p>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block font-bold mb-1">Nom complet (selon CIN) *</label>
+          <input required type="text" value={formDemandeVendeur?.nomComplet || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, nomComplet: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Numéro CIN *</label>
+          <input required type="text" value={formDemandeVendeur?.numeroCin || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, numeroCin: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Date de délivrance CIN *</label>
+          <input required type="date" value={formDemandeVendeur?.dateCin || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, dateCin: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Lieu de délivrance CIN *</label>
+          <input required type="text" value={formDemandeVendeur?.lieuCin || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, lieuCin: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Téléphone *</label>
+          <input required type="tel" value={formDemandeVendeur?.telephone || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, telephone: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Ville *</label>
+          <select value={formDemandeVendeur?.ville || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, ville: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white">
+            {(VILLES_MADAGASCAR || []).map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Adresse / Quartier *</label>
+          <input required type="text" value={formDemandeVendeur?.adresse || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, adresse: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Nom de la boutique *</label>
+          <input required type="text" value={formDemandeVendeur?.nomBoutique || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, nomBoutique: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Catégorie principale *</label>
+          <select value={formDemandeVendeur?.categorieBoutique || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, categorieBoutique: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white">
+            {(CATEGORIES || []).map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block font-bold mb-1">Numéro Mobile Money *</label>
+          <input required type="tel" value={formDemandeVendeur?.telephoneMobileMoney || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, telephoneMobileMoney: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+        </div>
+      </div>
+      <div>
+        <label className="block font-bold mb-1">Description de l'activité *</label>
+        <textarea required rows={3} value={formDemandeVendeur?.description || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, description: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+        <div className="p-3 rounded-2xl border border-gray-200 space-y-2">
+          <label className="block font-bold">CIN Recto (Caméra uniquement) *</label>
+          <input type="file" accept="image/*" capture="environment" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            setUploadCinEtat((s) => ({ ...s, recto: true }));
+            try {
+              const res = await compresserEtUploaderDansMedia(supabase, f, { dossier: "shop", prefix: "cin_recto" });
+              const url = res?.publicUrl || "";
+              if (url) setFormDemandeVendeur((p) => ({ ...p, cinRecto: url }));
+            } finally {
+              setUploadCinEtat((s) => ({ ...s, recto: false }));
+            }
+          }} className="w-full text-xs" />
+          {uploadCinEtat?.recto && <p className="text-orange-600">Compression & envoi recto...</p>}
+          {formDemandeVendeur?.cinRecto && <img src={formDemandeVendeur.cinRecto} alt="CIN Recto" className="h-24 w-full object-cover rounded-xl border" />}
+        </div>
+        <div className="p-3 rounded-2xl border border-gray-200 space-y-2">
+          <label className="block font-bold">CIN Verso (Caméra uniquement) *</label>
+          <input type="file" accept="image/*" capture="environment" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            setUploadCinEtat((s) => ({ ...s, verso: true }));
+            try {
+              const res = await compresserEtUploaderDansMedia(supabase, f, { dossier: "shop", prefix: "cin_verso" });
+              const url = res?.publicUrl || "";
+              if (url) setFormDemandeVendeur((p) => ({ ...p, cinVerso: url }));
+            } finally {
+              setUploadCinEtat((s) => ({ ...s, verso: false }));
+            }
+          }} className="w-full text-xs" />
+          {uploadCinEtat?.verso && <p className="text-orange-600">Compression & envoi verso...</p>}
+          {formDemandeVendeur?.cinVerso && <img src={formDemandeVendeur.cinVerso} alt="CIN Verso" className="h-24 w-full object-cover rounded-xl border" />}
+        </div>
+      </div>
+      <button type="submit" disabled={uploadCinEtat?.recto || uploadCinEtat?.verso} className="w-full py-3 rounded-xl bg-[#ef233c] disabled:opacity-50 text-white font-bold text-sm">
+        Envoyer ma demande vendeur
+      </button>
+    </form>
+  );
+};
+
+const VueEspaceClient = ({
+  utilisateurActif,
+  ongletClient,
+  setOngletClient,
+  commandes,
+  produits,
+  favoris,
+  mesNotifications,
+  demandesVendeur,
+  setDemandesVendeur,
+  formDemandeVendeur,
+  setFormDemandeVendeur,
+  uploadCinEtat,
+  setUploadCinEtat,
+  notifierToast,
+  setVue,
+  setUtilisateurs,
+  formatMGA,
+  CarteProduit,
+  VILLES_MADAGASCAR,
+  CATEGORIES,
+  supabase
+}) => {
+  const [profilForm, setProfilForm] = useState({
+    nom: utilisateurActif?.nom || '', telephone: utilisateurActif?.telephone || '',
+    ville: utilisateurActif?.ville || 'Mahajanga', quartier: utilisateurActif?.quartier || ''
+  });
+
+  if (!utilisateurActif) {
+    return (
+      <div className="max-w-md mx-auto my-12 bg-white p-8 rounded-3xl text-center shadow">
+        <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Se connecter</button>
+      </div>
+    );
+  }
+
+  const mesCommandes = commandes.filter((c) => c.clientId === utilisateurActif.id);
+  const mesProduitsFavoris = produits.filter((p) => favoris.includes(`${utilisateurActif.id}_${p.id}`));
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 mb-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+          <h1 className="text-xl font-extrabold">{utilisateurActif.nom}</h1>
+          <p className="text-xs text-gray-500">{utilisateurActif.ville} • {utilisateurActif.quartier}</p>
+        </div>
+        <div className="relative z-40 flex flex-wrap gap-2" onClickCapture={(e) => { console.log("Capture sur barre onglets admin:", e.target); }}>
+          {[
+            { id: 'commandes', label: `Commandes (${mesCommandes.length})` },
+            { id: 'favoris', label: `Favoris (${mesProduitsFavoris.length})` },
+            { id: 'paiements', label: 'Paiements' },
+            { id: 'notifications', label: `Notifications (${mesNotifications.length})` },
+            { id: 'profil', label: 'Profil' },
+            ...(utilisateurActif?.role === 'client' ? [{ id: 'devenir_vendeur', label: 'Devenir vendeur' }] : [])
+          ].map((t) => (
+            <button key={t.id} onClick={() => setOngletClient(t.id)} className={`px-4 py-2 rounded-xl text-xs font-bold ${ongletClient === t.id ? 'bg-[#ef233c] text-white' : 'bg-gray-100 text-gray-700'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {ongletClient === 'commandes' && (
+        <div className="space-y-4">
+          {mesCommandes.map((cmd) => (
+            <div key={cmd.id} className="bg-white rounded-2xl p-5 border border-gray-100 space-y-2">
+              <div className="flex justify-between">
+                <span className="font-bold text-sm">#{cmd.id.slice(-6)} • {cmd.date}</span>
+                <span className="px-3 py-1 rounded-full bg-[var(--brand-soft)] text-[#ef233c] text-xs font-bold">{cmd.statut}</span>
+              </div>
+              <p className="text-xs text-gray-500">{cmd.typeLivraison} : {cmd.ville}, {cmd.quartier} ({cmd.transporteur})</p>
+              <p className="text-sm font-extrabold text-[#ef233c]">{formatMGA(cmd.total)}</p>
+              {cmd.lienUssdOrange && (
+                <div className="pt-2">
+                  <a
+                    href={cmd.lienUssdOrange}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-sm"
+                  >
+                    Payer Orange Money ({cmd.codeUssdOrange})
+                  </a>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {ongletClient === 'favoris' && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {mesProduitsFavoris.map((p) => <CarteProduit key={p.id} produit={p} />)}
+        </div>
+      )}
+
+      {ongletClient === 'paiements' && (
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-2 text-xs">
+          {mesCommandes.map((c) => (
+            <div key={c.id} className="flex justify-between py-2 border-b">
+              <span>#{c.id.slice(-6)} — {c.methodePaiement} ({c.modePaiement})</span>
+              <span className="font-bold text-[#ef233c]">{formatMGA(c.total)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {ongletClient === 'notifications' && (
+        <div className="space-y-2">
+          {mesNotifications.map((n) => (
+            <div key={n.id} className="bg-white p-4 rounded-2xl border border-gray-100 text-xs">
+              <p className="font-bold">{n.titre}</p>
+              <p className="text-gray-600">{n.message}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {ongletClient === 'profil' && (
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          const maj = { ...utilisateurActif, ...profilForm };
+          setUtilisateurActif(maj);
+          setUtilisateurs((prev) => prev.map((u) => (u.id === maj.id ? maj : u)));
+          notifierToast('Profil mis à jour.');
+        }} className="max-w-lg bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-3">
+          <input required type="text" value={profilForm.nom} onChange={(e) => setProfilForm({ ...profilForm, nom: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
+          <input required type="tel" value={profilForm.telephone} onChange={(e) => setProfilForm({ ...profilForm, telephone: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
+          <select value={profilForm.ville} onChange={(e) => setProfilForm({ ...profilForm, ville: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
+            {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+          </select>
+          <input required type="text" value={profilForm.quartier} onChange={(e) => setProfilForm({ ...profilForm, quartier: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
+          <button type="submit" className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
+        </form>
+      )}
+
+      {ongletClient === 'devenir_vendeur' && utilisateurActif?.role === 'client' && <BlocDevenirVendeurClient
+    utilisateurActif={utilisateurActif}
+    demandesVendeur={demandesVendeur}
+    setDemandesVendeur={setDemandesVendeur}
+    formDemandeVendeur={formDemandeVendeur}
+    setFormDemandeVendeur={setFormDemandeVendeur}
+    uploadCinEtat={uploadCinEtat}
+    setUploadCinEtat={setUploadCinEtat}
+    notifierToast={notifierToast}
+    VILLES_MADAGASCAR={VILLES_MADAGASCAR}
+    CATEGORIES={CATEGORIES}
+    supabase={supabase}
+  />}
+    </div>
+  );
+};
+
+function App() {
   const [utilisateurs, setUtilisateurs] = useState(() => chargerStorage('users', []));
   useEffect(() => {
     setUtilisateurs((prev) => {
@@ -269,6 +561,30 @@ export default function App() {
   const [produitSelectionneId, setProduitSelectionneId] = useState(null);
   const [boutiqueSelectionneeId, setBoutiqueSelectionneeId] = useState(null);
   const [ongletClient, setOngletClient] = useState('commandes');
+    const [demandesVendeur, setDemandesVendeur] = useState(() => {
+      try {
+        return JSON.parse(localStorage.getItem("sera401mg_demandes_vendeur") || "[]");
+      } catch {
+        return [];
+      }
+    });
+    const [dossierSelectionneId, setDossierSelectionneId] = useState(null);
+    const [formDemandeVendeur, setFormDemandeVendeur] = useState({
+      nomComplet: "",
+      numeroCin: "",
+      dateCin: "",
+      lieuCin: "",
+      telephone: "",
+      ville: VILLES_MADAGASCAR?.[0]?.nom || "Antananarivo",
+      adresse: "",
+      nomBoutique: "",
+      categorieBoutique: CATEGORIES?.[0] || "Divers",
+      telephoneMobileMoney: "",
+      description: "",
+      cinRecto: "",
+      cinVerso: ""
+    });
+    const [uploadCinEtat, setUploadCinEtat] = useState({ recto: false, verso: false });
   const [ongletVendeur, setOngletVendeur] = useState('apercu');
   const [toast, setToast] = useState(null);
   const [themeClair, setThemeClair] = useState(() => chargerStorage('themeLight', false));
@@ -290,6 +606,15 @@ export default function App() {
   const [supabasePret, setSupabasePret] = useState(false);
 
   useEffect(() => {
+    try {
+      localStorage.setItem("sera401mg_demandes_vendeur", JSON.stringify(demandesVendeur));
+    } catch {}
+    if (supabase && supabasePret && Array.isArray(demandesVendeur)) {
+      syncTableSupabase("vendor_requests", demandesVendeur);
+    }
+  }, [demandesVendeur, supabasePret]);
+
+  useEffect(() => {
     if (!supabase) {
       setSupabasePret(true);
       return;
@@ -297,11 +622,12 @@ export default function App() {
     let actif = true;
     (async () => {
       try {
-        const [resShops, resProds, resOrders, resUsers] = await Promise.all([
+        const [resShops, resProds, resOrders, resUsers, resVendorReqs] = await Promise.all([
           supabase.from('shops').select('id, raw'),
           supabase.from('products').select('id, raw'),
           supabase.from('orders').select('id, raw'),
           supabase.from('users').select('id, raw'),
+          supabase.from('vendor_requests').select('id, raw'),
         ]);
         if (!actif) return;
         if (!resShops.error && Array.isArray(resShops.data) && resShops.data.length > 0) {
@@ -326,6 +652,15 @@ export default function App() {
           setUtilisateurs((prev) => {
             const remote = resUsers.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
             return remote.length > 0 ? remote : prev;
+          });
+        }
+        if (!resVendorReqs?.error && Array.isArray(resVendorReqs?.data) && resVendorReqs.data.length > 0) {
+          setDemandesVendeur((prev) => {
+            const remote = resVendorReqs.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
+            const map = new Map();
+            for (const item of (prev || [])) if (item?.id) map.set(String(item.id), item);
+            for (const item of remote) if (item?.id) map.set(String(item.id), { ...(map.get(String(item.id)) || {}), ...item });
+            return Array.from(map.values());
           });
         }
       } catch (e) {
@@ -671,6 +1006,25 @@ export default function App() {
           <h2 className="text-xl font-bold text-gray-900">Ouvrez votre boutique sur {BRAND}</h2>
           <p className="text-sm text-gray-500 mt-2 mb-5">Connectez-vous ou inscrivez-vous gratuitement pour vendre vos produits.</p>
           <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Connexion / Inscription</button>
+        </div>
+      );
+    }
+
+    if (utilisateurActif.role !== "vendeur" && utilisateurActif.role !== "admin") {
+      return (
+        <div className="max-w-lg mx-auto my-12 bg-white p-8 rounded-3xl text-center shadow-sm border border-gray-100 space-y-4">
+          <Store className="w-12 h-12 text-[#ef233c] mx-auto" />
+          <h2 className="text-xl font-bold text-gray-900">Espace réservé aux vendeurs et administrateurs</h2>
+          <p className="text-sm text-gray-500">
+            Votre compte est actuellement un compte client. Remplissez le formulaire de demande vendeur avec vos photos CIN recto/verso ; seul un administrateur peut valider votre passage vendeur.
+          </p>
+          <button
+            type="button"
+            onClick={() => { setOngletClient("devenir_vendeur"); setVue("client"); }}
+            className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm"
+          >
+            Devenir vendeur
+          </button>
         </div>
       );
     }
@@ -1165,118 +1519,6 @@ export default function App() {
     );
   };
 
-  const VueEspaceClient = () => {
-    const [profilForm, setProfilForm] = useState({
-      nom: utilisateurActif?.nom || '', telephone: utilisateurActif?.telephone || '',
-      ville: utilisateurActif?.ville || 'Mahajanga', quartier: utilisateurActif?.quartier || ''
-    });
-
-    if (!utilisateurActif) {
-      return (
-        <div className="max-w-md mx-auto my-12 bg-white p-8 rounded-3xl text-center shadow">
-          <button onClick={() => setVue('auth')} className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Se connecter</button>
-        </div>
-      );
-    }
-
-    const mesCommandes = commandes.filter((c) => c.clientId === utilisateurActif.id);
-    const mesProduitsFavoris = produits.filter((p) => favoris.includes(`${utilisateurActif.id}_${p.id}`));
-
-    return (
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 mb-6 flex flex-wrap justify-between items-center gap-4">
-          <div>
-            <h1 className="text-xl font-extrabold">{utilisateurActif.nom}</h1>
-            <p className="text-xs text-gray-500">{utilisateurActif.ville} • {utilisateurActif.quartier}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'commandes', label: `Commandes (${mesCommandes.length})` },
-              { id: 'favoris', label: `Favoris (${mesProduitsFavoris.length})` },
-              { id: 'paiements', label: 'Paiements' },
-              { id: 'notifications', label: `Notifications (${mesNotifications.length})` },
-              { id: 'profil', label: 'Profil' }
-            ].map((t) => (
-              <button key={t.id} onClick={() => setOngletClient(t.id)} className={`px-4 py-2 rounded-xl text-xs font-bold ${ongletClient === t.id ? 'bg-[#ef233c] text-white' : 'bg-gray-100 text-gray-700'}`}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {ongletClient === 'commandes' && (
-          <div className="space-y-4">
-            {mesCommandes.map((cmd) => (
-              <div key={cmd.id} className="bg-white rounded-2xl p-5 border border-gray-100 space-y-2">
-                <div className="flex justify-between">
-                  <span className="font-bold text-sm">#{cmd.id.slice(-6)} • {cmd.date}</span>
-                  <span className="px-3 py-1 rounded-full bg-[var(--brand-soft)] text-[#ef233c] text-xs font-bold">{cmd.statut}</span>
-                </div>
-                <p className="text-xs text-gray-500">{cmd.typeLivraison} : {cmd.ville}, {cmd.quartier} ({cmd.transporteur})</p>
-                <p className="text-sm font-extrabold text-[#ef233c]">{formatMGA(cmd.total)}</p>
-                {cmd.lienUssdOrange && (
-                  <div className="pt-2">
-                    <a
-                      href={cmd.lienUssdOrange}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-sm"
-                    >
-                      Payer Orange Money ({cmd.codeUssdOrange})
-                    </a>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {ongletClient === 'favoris' && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {mesProduitsFavoris.map((p) => <CarteProduit key={p.id} produit={p} />)}
-          </div>
-        )}
-
-        {ongletClient === 'paiements' && (
-          <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-2 text-xs">
-            {mesCommandes.map((c) => (
-              <div key={c.id} className="flex justify-between py-2 border-b">
-                <span>#{c.id.slice(-6)} — {c.methodePaiement} ({c.modePaiement})</span>
-                <span className="font-bold text-[#ef233c]">{formatMGA(c.total)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {ongletClient === 'notifications' && (
-          <div className="space-y-2">
-            {mesNotifications.map((n) => (
-              <div key={n.id} className="bg-white p-4 rounded-2xl border border-gray-100 text-xs">
-                <p className="font-bold">{n.titre}</p>
-                <p className="text-gray-600">{n.message}</p>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {ongletClient === 'profil' && (
-          <form onSubmit={(e) => {
-            e.preventDefault();
-            const maj = { ...utilisateurActif, ...profilForm };
-            setUtilisateurActif(maj);
-            setUtilisateurs((prev) => prev.map((u) => (u.id === maj.id ? maj : u)));
-            notifierToast('Profil mis à jour.');
-          }} className="max-w-lg bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-3">
-            <input required type="text" value={profilForm.nom} onChange={(e) => setProfilForm({ ...profilForm, nom: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-            <input required type="tel" value={profilForm.telephone} onChange={(e) => setProfilForm({ ...profilForm, telephone: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-            <select value={profilForm.ville} onChange={(e) => setProfilForm({ ...profilForm, ville: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
-              {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
-            </select>
-            <input required type="text" value={profilForm.quartier} onChange={(e) => setProfilForm({ ...profilForm, quartier: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-            <button type="submit" className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
-          </form>
-        )}
-      </div>
-    );
-  };
 
   const VueDetailProduit = () => {
     const produit = produits.find((p) => p.id === produitSelectionneId);
@@ -1421,8 +1663,25 @@ export default function App() {
   const nouveauxProduits = [...produits].sort((a, b) => b.creeLe - a.creeLe).slice(0, 5);
 
   
+  const [ongletAdmin, setOngletAdmin] = useState("apercu");
+
   const VueEspaceAdmin = () => {
-    const [ongletAdmin, setOngletAdmin] = useState("apercu");
+
+  useEffect(() => {
+    if (!supabase || ongletAdmin !== "demandes_vendeur") return;
+    let active = true;
+    supabase.from("vendor_requests").select("id, raw").then(({ data, error }) => {
+      if (!active || error || !Array.isArray(data) || data.length === 0) return;
+      const remote = data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }));
+      setDemandesVendeur((prev) => {
+        const map = new Map();
+        for (const item of (prev || [])) if (item?.id) map.set(String(item.id), item);
+        for (const item of remote) if (item?.id) map.set(String(item.id), { ...(map.get(String(item.id)) || {}), ...item });
+        return Array.from(map.values());
+      });
+    });
+    return () => { active = false; };
+  }, [supabase, ongletAdmin]);
 
     if (!utilisateurActif || utilisateurActif.role !== "admin") {
       return (
@@ -1536,13 +1795,14 @@ export default function App() {
               { id: "apercu", label: "Aperçu" },
               { id: "commandes", label: `Commandes (${commandes.length})` },
               { id: "boutiques", label: `Boutiques (${boutiques.length})` },
+              { id: "demandes_vendeur", label: `Demandes vendeur (${demandesVendeur.length})` },
               { id: "produits", label: `Produits (${produits.length})` },
               { id: "utilisateurs", label: `Utilisateurs (${utilisateurs.length})` },
             ].map((tab) => (
               <button
-                key={tab.id}
-                onClick={() => setOngletAdmin(tab.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+                type="button"
+                onClick={() => { console.log("Clic onglet admin:", tab.id); setOngletAdmin(tab.id); }}
+                className={`relative z-10 cursor-pointer select-none px-4 py-2 rounded-xl text-xs font-bold transition ${
                   ongletAdmin === tab.id
                     ? "bg-[#ef233c] text-white"
                     : "bg-gray-100 text-gray-700 hover:bg-gray-200"
@@ -1733,6 +1993,254 @@ export default function App() {
           </div>
         )}
 
+        {ongletAdmin === "demandes_vendeur" && (() => {
+          const dossierActif = demandesVendeur.find((d) => d.id === dossierSelectionneId) || null;
+          const validerDemandeVendeur = (dem) => {
+            setUtilisateurs((prev) =>
+              prev.map((u) =>
+                u.id === dem.userId || (dem.email && u.email?.toLowerCase() === dem.email.toLowerCase())
+                  ? { ...u, role: "vendeur", telephone: dem.telephone || u.telephone, ville: dem.ville || u.ville, quartier: dem.adresse || u.quartier }
+                  : u
+              )
+            );
+            setBoutiques((prev) => {
+              const existe = prev.some((b) => b.proprietaireId === dem.userId || b.nom?.toLowerCase() === dem.nomBoutique?.toLowerCase());
+              if (existe) return prev;
+              return [
+                {
+                  id: "btq_" + Date.now(),
+                  proprietaireId: dem.userId,
+                  nom: dem.nomBoutique,
+                  categorie: dem.categorieBoutique,
+                  ville: dem.ville,
+                  telephonePaiement: dem.telephoneMobileMoney,
+                  description: dem.description,
+                  logo: dem.cinRecto || "",
+                  active: true,
+                  creeLe: Date.now()
+                },
+                ...prev
+              ];
+            });
+            setDemandesVendeur((prev) => prev.map((d) => (d.id === dem.id ? { ...d, statut: "validee" } : d)));
+            notifierToast(`Demande de ${dem.nomComplet} validée : rôle vendeur activé.`);
+          };
+
+
+          const crc32Table = (() => {
+            const t = new Uint32Array(256);
+            for (let n = 0; n < 256; n++) {
+              let c = n;
+              for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+              t[n] = c >>> 0;
+            }
+            return t;
+          })();
+          const calcCrc32 = (bytes) => {
+            let crc = 0xffffffff;
+            for (let i = 0; i < bytes.length; i++) crc = crc32Table[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+            return (crc ^ 0xffffffff) >>> 0;
+          };
+          const construireZipStore = (fichiers) => {
+            const enc = new TextEncoder();
+            const localParts = [];
+            const centralParts = [];
+            let offset = 0;
+            for (const f of fichiers) {
+              const nameBytes = enc.encode(f.nom);
+              const dataBytes = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
+              const crc = calcCrc32(dataBytes);
+              const size = dataBytes.length;
+
+              const localHdr = new Uint8Array(30 + nameBytes.length);
+              const lv = new DataView(localHdr.buffer);
+              lv.setUint32(0, 0x04034b50, true);
+              lv.setUint16(4, 20, true);
+              lv.setUint16(6, 0x0800, true);
+              lv.setUint16(8, 0, true);
+              lv.setUint16(10, 0, true);
+              lv.setUint16(12, 0, true);
+              lv.setUint32(14, crc, true);
+              lv.setUint32(18, size, true);
+              lv.setUint32(22, size, true);
+              lv.setUint16(26, nameBytes.length, true);
+              lv.setUint16(28, 0, true);
+              localHdr.set(nameBytes, 30);
+
+              localParts.push(localHdr, dataBytes);
+
+              const cenHdr = new Uint8Array(46 + nameBytes.length);
+              const cv = new DataView(cenHdr.buffer);
+              cv.setUint32(0, 0x02014b50, true);
+              cv.setUint16(4, 20, true);
+              cv.setUint16(6, 20, true);
+              cv.setUint16(8, 0x0800, true);
+              cv.setUint16(10, 0, true);
+              cv.setUint16(12, 0, true);
+              cv.setUint16(14, 0, true);
+              cv.setUint32(16, crc, true);
+              cv.setUint32(20, size, true);
+              cv.setUint32(24, size, true);
+              cv.setUint16(28, nameBytes.length, true);
+              cv.setUint16(30, 0, true);
+              cv.setUint16(32, 0, true);
+              cv.setUint16(34, 0, true);
+              cv.setUint16(36, 0, true);
+              cv.setUint32(38, 0, true);
+              cv.setUint32(42, offset, true);
+              cenHdr.set(nameBytes, 46);
+
+              centralParts.push(cenHdr);
+              offset += localHdr.length + size;
+            }
+            const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+            const eocd = new Uint8Array(22);
+            const ev = new DataView(eocd.buffer);
+            ev.setUint32(0, 0x06054b50, true);
+            ev.setUint16(4, 0, true);
+            ev.setUint16(6, 0, true);
+            ev.setUint16(8, fichiers.length, true);
+            ev.setUint16(10, fichiers.length, true);
+            ev.setUint32(12, centralSize, true);
+            ev.setUint32(16, offset, true);
+            ev.setUint16(20, 0, true);
+            return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
+          };
+          const lireImageEnOctets = async (src) => {
+            if (!src) return null;
+            try {
+              const res = await fetch(src);
+              if (!res.ok) return null;
+              const buf = await res.arrayBuffer();
+              return new Uint8Array(buf);
+            } catch {
+              return null;
+            }
+          };
+          const exporterDossierZip = async (dem) => {
+            const baseNom = String(dem.nomComplet || dem.id || "dossier").replace(/[^a-zA-Z0-9_-]+/g, "_");
+            const texte = [
+              "DOSSIER DEMANDE VENDEUR",
+              "=======================",
+              "ID : " + (dem.id || ""),
+              "Statut : " + (dem.statut || ""),
+              "Date : " + (dem.creeLe || ""),
+              "Nom complet : " + (dem.nomComplet || ""),
+              "Email : " + (dem.email || ""),
+              "Telephone : " + (dem.telephone || ""),
+              "CIN : " + (dem.numeroCin || "") + " (delivre le " + (dem.dateCin || "") + " a " + (dem.lieuCin || "") + ")",
+              "Ville : " + (dem.ville || ""),
+              "Adresse : " + (dem.adresse || ""),
+              "Boutique : " + (dem.nomBoutique || "") + " (" + (dem.categorieBoutique || "") + ")",
+              "Mobile Money : " + (dem.telephoneMobileMoney || ""),
+              "Description : " + (dem.description || "")
+            ].join("\n");
+            const fichiers = [{ nom: baseNom + ".txt", data: new TextEncoder().encode(texte) }];
+            const rectoBytes = await lireImageEnOctets(dem.cinRecto);
+            if (rectoBytes) fichiers.push({ nom: "cin_recto.jpg", data: rectoBytes });
+            const versoBytes = await lireImageEnOctets(dem.cinVerso);
+            if (versoBytes) fichiers.push({ nom: "cin_verso.jpg", data: versoBytes });
+            const blob = construireZipStore(fichiers);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = baseNom + ".zip";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+            notifierToast("Archive ZIP exportée (" + fichiers.length + " fichier(s)).");
+          };
+
+          const refuserDemandeVendeur = async (dem) => {
+            if (dem.cinRecto) await supprimerImageSupabase(dem.cinRecto);
+            if (dem.cinVerso) await supprimerImageSupabase(dem.cinVerso);
+            setDemandesVendeur((prev) => prev.map((d) => (d.id === dem.id ? { ...d, statut: "refusee", cinRecto: "", cinVerso: "" } : d)));
+            notifierToast(`Demande de ${dem.nomComplet} refusée et photos CIN supprimées.`);
+          };
+
+          return (
+            <div className="bg-white rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-5 text-xs">
+              <h2 className="text-base font-extrabold text-gray-900">Dossiers de demande vendeur</h2>
+              {demandesVendeur.length === 0 ? (
+                <p className="text-gray-500">Aucune demande vendeur pour le moment.</p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {demandesVendeur.map((d) => {
+                    const estSelectionne = dossierActif?.id === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setDossierSelectionneId(d.id)}
+                        className={`p-4 rounded-2xl border text-left flex flex-col items-center gap-2 transition ${estSelectionne ? "border-[#ef233c] bg-[#fff5f6]" : "border-gray-200 hover:bg-gray-50"}`}
+                      >
+                        <Folder className="w-10 h-10 text-amber-500" />
+                        <span className="font-extrabold text-gray-900 text-center line-clamp-1">{d.nomComplet}</span>
+                        <span className="text-[11px] text-gray-500 text-center line-clamp-1">{d.nomBoutique}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.statut === "validee" ? "bg-emerald-100 text-emerald-700" : d.statut === "refusee" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>
+                          {d.statut}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {dossierActif && (
+                <div className="p-5 rounded-2xl border border-gray-200 bg-gray-50 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-gray-900">Dossier : {dossierActif.nomComplet}</h3>
+                    <span className="text-gray-500">{dossierActif.creeLe}</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <p><span className="font-bold">Email :</span> {dossierActif.email}</p>
+                    <p><span className="font-bold">Téléphone :</span> {dossierActif.telephone}</p>
+                    <p><span className="font-bold">CIN :</span> {dossierActif.numeroCin} (délivré le {dossierActif.dateCin} à {dossierActif.lieuCin})</p>
+                    <p><span className="font-bold">Ville & Adresse :</span> {dossierActif.ville} — {dossierActif.adresse}</p>
+                    <p><span className="font-bold">Boutique :</span> {dossierActif.nomBoutique} ({dossierActif.categorieBoutique})</p>
+                    <p><span className="font-bold">Mobile Money :</span> {dossierActif.telephoneMobileMoney}</p>
+                  </div>
+                  <p><span className="font-bold">Description :</span> {dossierActif.description}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <p className="font-bold mb-1">CIN Recto</p>
+                      {dossierActif.cinRecto ? <img src={dossierActif.cinRecto} alt="CIN Recto" className="h-36 w-full object-cover rounded-xl border bg-white" /> : <p className="text-gray-400">Aucune image</p>}
+                    </div>
+                    <div>
+                      <p className="font-bold mb-1">CIN Verso</p>
+                      {dossierActif.cinVerso ? <img src={dossierActif.cinVerso} alt="CIN Verso" className="h-36 w-full object-cover rounded-xl border bg-white" /> : <p className="text-gray-400">Aucune image</p>}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => validerDemandeVendeur(dossierActif)}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                    >
+                      Valider vendeur
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => refuserDemandeVendeur(dossierActif)}
+                      className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold"
+                    >
+                      Refuser
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exporterDossierZip(dossierActif)}
+                      className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold"
+                    >
+                      Exporter ZIP (.txt + .jpg)
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {ongletAdmin === "utilisateurs" && (
           <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-4">
             <h2 className="text-base font-extrabold text-gray-900">Gestion des utilisateurs</h2>
@@ -1911,7 +2419,29 @@ export default function App() {
         {vue === 'admin' && <VueEspaceAdmin />}
         {vue === 'auth' && <VueAuthentification />}
         {vue === 'vendeur' && <VueEspaceVendeur />}
-        {vue === 'client' && <VueEspaceClient />}
+        {vue === 'client' && <VueEspaceClient
+      utilisateurActif={utilisateurActif}
+      ongletClient={ongletClient}
+      setOngletClient={setOngletClient}
+      commandes={commandes}
+      produits={produits}
+      favoris={favoris}
+      mesNotifications={mesNotifications}
+      demandesVendeur={demandesVendeur}
+      setDemandesVendeur={setDemandesVendeur}
+      formDemandeVendeur={formDemandeVendeur}
+      setFormDemandeVendeur={setFormDemandeVendeur}
+      uploadCinEtat={uploadCinEtat}
+      setUploadCinEtat={setUploadCinEtat}
+      notifierToast={notifierToast}
+      setVue={setVue}
+      setUtilisateurs={setUtilisateurs}
+      formatMGA={formatMGA}
+      CarteProduit={CarteProduit}
+      VILLES_MADAGASCAR={VILLES_MADAGASCAR}
+      CATEGORIES={CATEGORIES}
+      supabase={supabase}
+    />}
         {vue === 'checkout' && <VueCheckout />}
         {vue === 'produit' && <VueDetailProduit />}
         {vue === 'boutique' && <VueVitrineBoutique />}
@@ -2061,13 +2591,15 @@ export default function App() {
                 </div>
               </div>
 
-              <button
+              {(utilisateurActif?.role === "vendeur" || utilisateurActif?.role === "admin") && (
+<button
                 onClick={() => setVue('vendeur')}
                 className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-[#cc1829] hover:bg-[#ef233c] text-white flex flex-col items-center justify-center gap-1 shrink-0 shadow-lg transition-colors"
               >
                 <Store className="w-7 h-7" />
                 <span className="text-[11px] font-extrabold">Publier</span>
               </button>
+              )}
             </section>
 
             {/* Section Dernières annonces */}
@@ -2077,12 +2609,14 @@ export default function App() {
                 <p className="text-xs sm:text-sm text-[var(--text-muted)] max-w-md mx-auto">
                   Créez votre boutique dans l'espace vendeur et publiez vos premières annonces pour Madagascar.
                 </p>
-                <button
+                {(utilisateurActif?.role === "vendeur" || utilisateurActif?.role === "admin") && (
+<button
                   onClick={() => setVue('vendeur')}
                   className="px-5 py-2.5 rounded-full bg-[#ef233c] hover:bg-[#c8162c] text-white font-bold text-xs shadow-sm"
                 >
                   Ouvrir ma boutique
                 </button>
+                )}
               </section>
             ) : (
               <div className="space-y-8">
@@ -2261,13 +2795,15 @@ export default function App() {
                   >
                     Produits
                   </button>
-                  <button
+                  {(utilisateurActif?.role === "vendeur" || utilisateurActif?.role === "admin") && (
+<button
                     type="button"
                     onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('publier'); setVue('vendeur'); }}
                     className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
                   >
                     + Publier
                   </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('commandes'); setVue('vendeur'); }}
@@ -2320,3 +2856,5 @@ export default function App() {
     </div>
   );
 }
+
+export default App;
