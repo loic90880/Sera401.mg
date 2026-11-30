@@ -245,8 +245,13 @@ export default function App() {
           return { id: safeId, raw: { ...it, id: safeId }, updated_at: new Date().toISOString() };
         });
       let hadUpsertError = false;
-      if (rows.length > 0) {
-        const { error: upErr } = await supabase.from(table).upsert(rows, { onConflict: "id" });
+      const dedupMap = new Map();
+      for (const r of rows) {
+        dedupMap.set(String(r.id), r);
+      }
+      const uniqueRows = Array.from(dedupMap.values());
+      if (uniqueRows.length > 0) {
+        const { error: upErr } = await supabase.from(table).upsert(uniqueRows, { onConflict: "id" });
         if (upErr) {
           hadUpsertError = true;
           console.error("Erreur upsert " + table + ":", upErr.message, upErr);
