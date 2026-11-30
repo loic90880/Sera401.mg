@@ -1,11 +1,47 @@
 import { supabase } from './supabaseClient';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+
   Search, ShoppingCart, User, Store, Heart, Bell, Plus, Trash2, Edit3,
   CheckCircle, Truck, Package, CreditCard, MapPin, Star, DollarSign,
   AlertCircle, Eye, LogOut, ShieldCheck, Tag,
   ArrowUpRight, Menu, Sun, Moon, ChevronDown, Sparkles, Flame, Layers, ChevronLeft
 } from 'lucide-react';
+
+async function compresserEtUploaderDansMedia(supabase, file, { dossier = "produits", prefix = "img", maxWidth = 1080, quality = 0.75 } = {}) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = dataUrl;
+  });
+  let { width, height } = img;
+  if (width > maxWidth || height > maxWidth) {
+    const ratio = Math.min(maxWidth / width, maxWidth / height);
+    width = Math.round(width * ratio);
+    height = Math.round(height * ratio);
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+  const blob = await new Promise((resolve) => {
+    canvas.toBlob((b) => resolve(b), "image/jpeg", quality);
+  });
+  const cleanDossier = String(dossier || "produits").replace(/^\/+|\/+$/g, "");
+  const filePath = `${cleanDossier}/${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
+  const { error } = await supabase.storage.from("media").upload(filePath, blob, { contentType: "image/jpeg", upsert: true });
+  if (error) throw error;
+  const { data } = supabase.storage.from("media").getPublicUrl(filePath);
+  return { filePath, publicUrl: data.publicUrl };
+}
+
 
 const BRAND = 'sera 401.mg';
 
