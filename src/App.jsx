@@ -8,38 +8,84 @@ import {
   ArrowUpRight, Menu, Sun, Moon, ChevronDown, Sparkles, Flame, Layers, ChevronLeft
 } from 'lucide-react';
 
-async function compresserEtUploaderDansMedia(supabase, file, { dossier = "produits", prefix = "img", maxWidth = 1080, quality = 0.75 } = {}) {
+async function compresserEtUploaderDansMedia(
+  supabase,
+  file,
+  {
+    dossier = "produits",
+    prefix = "img",
+    maxWidth = 1080,
+    maxSizeKB = 250,
+    minQuality = 0.35,
+  } = {}
+) {
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+
   const img = await new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
     image.onerror = reject;
     image.src = dataUrl;
   });
-  let { width, height } = img;
+
+  let width = img.width;
+  let height = img.height;
   if (width > maxWidth || height > maxWidth) {
     const ratio = Math.min(maxWidth / width, maxWidth / height);
     width = Math.round(width * ratio);
     height = Math.round(height * ratio);
   }
+
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-  const blob = await new Promise((resolve) => {
-    canvas.toBlob((b) => resolve(b), "image/jpeg", quality);
-  });
+  const ctx = canvas.getContext("2d");
+
+  const toJpegBlob = (w, h, q) => {
+    canvas.width = w;
+    canvas.height = h;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return new Promise((resolve) => {
+      canvas.toBlob((b) => resolve(b), "image/jpeg", q);
+    });
+  };
+
+  let quality = 0.8;
+  let blob = await toJpegBlob(width, height, quality);
+  const maxBytes = maxSizeKB * 1024;
+
+  while (blob && blob.size > maxBytes && quality > minQuality) {
+    quality = Math.max(minQuality, Number((quality - 0.1).toFixed(2)));
+    blob = await toJpegBlob(width, height, quality);
+  }
+
+  while (blob && blob.size > maxBytes && (width > 480 || height > 480)) {
+    width = Math.round(width * 0.8);
+    height = Math.round(height * 0.8);
+    blob = await toJpegBlob(width, height, Math.max(minQuality, quality));
+  }
+
+  if (!blob) throw new Error("Échec de la compression de l'image.");
+
   const cleanDossier = String(dossier || "produits").replace(/^\/+|\/+$/g, "");
   const filePath = `${cleanDossier}/${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
-  const { error } = await supabase.storage.from("media").upload(filePath, blob, { contentType: "image/jpeg", upsert: true });
+
+  const { error } = await supabase.storage
+    .from("media")
+    .upload(filePath, blob, { contentType: "image/jpeg", upsert: true });
+
   if (error) throw error;
+
   const { data } = supabase.storage.from("media").getPublicUrl(filePath);
-  return { filePath, publicUrl: data.publicUrl };
+  return {
+    filePath,
+    publicUrl: data.publicUrl,
+    sizeKB: Math.round(blob.size / 1024),
+  };
 }
 
 
@@ -115,23 +161,44 @@ const lireFichierBase64 = (file) =>
 
 const uploaderImageSupabase = async (file, dossier = 'divers') => {
   if (!file) return '';
-  if (!supabase) return await lireFichierBase64(file);
+  const isImage = typeof file.type === "string" ? file.type.startsWith("image/") : true;
+  if (!supabase || !isImage) return await lireFichierBase64(file);
   try {
-    const ext = (file.name && file.name.split('.').pop()) || 'jpg';
-    const chemin = `${dossier}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error } = await supabase.storage.from('media').upload(chemin, file, {
-      cacheControl: '3600',
-      upsert: false,
+    const res = await compresserEtUploaderDansMedia(supabase, file, {
+      dossier,
+      prefix: "img",
+      maxWidth: 1080,
+      maxSizeKB: 250,
+      minQuality: 0.35,
     });
-    if (error) {
-      console.warn('Upload Storage fallback base64:', error.message);
-      return await lireFichierBase64(file);
-    }
-    const { data } = supabase.storage.from('media').getPublicUrl(chemin);
-    return data?.publicUrl || (await lireFichierBase64(file));
+    return res?.publicUrl || "";
   } catch (err) {
-    console.warn('Erreur upload image:', err);
-    return await lireFichierBase64(file);
+    console.warn("Erreur compression/upload image:", err);
+    return "";
+  }
+};
+
+const extraireCheminMediaSupabase = (url) => {
+  if (!url || typeof url !== "string" || !url.startsWith("http")) return null;
+  const marker = "/storage/v1/object/public/media/";
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(url.slice(idx + marker.length).split("?")[0]);
+};
+
+const supprimerImageSupabase = async (url) => {
+  const chemin = extraireCheminMediaSupabase(url);
+  if (!chemin || !supabase) return false;
+  try {
+    const { error } = await supabase.storage.from("media").remove([chemin]);
+    if (error) {
+      console.warn("Erreur suppression image bucket media:", error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("Exception suppression image bucket media:", err);
+    return false;
   }
 };
 
@@ -591,6 +658,7 @@ export default function App() {
       telephonePaiement: maBoutique?.telephonePaiement || utilisateurActif?.telephone || '',
       logo: maBoutique?.logo || ''
     });
+    const [uploadEnCours, setUploadEnCours] = useState(false);
     const [formProduit, setFormProduit] = useState({
       id: null, nom: '', categorie: CATEGORIES[0], prix: '', promo: 0, stock: 1,
       ville: maBoutique?.ville || 'Mahajanga', description: '', image: ''
@@ -667,6 +735,10 @@ export default function App() {
         ville: formProduit.ville, description: formProduit.description, image: formProduit.image
       };
       if (formProduit.id) {
+        const existant = produits.find((p) => p.id === formProduit.id);
+        if (existant?.image && existant.image !== payload.image) {
+          supprimerImageSupabase(existant.image);
+        }
         setProduits((prev) => prev.map((p) => (p.id === formProduit.id ? { ...p, ...payload } : p)));
         notifierToast('Produit mis à jour.');
       } else {
@@ -785,13 +857,36 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Photo</label>
-                <input type="file" accept="image/*" onChange={async (e) => setFormProduit({ ...formProduit, image: await uploaderImageSupabase(e.target.files[0], 'produits') })} className="w-full text-xs" />
+                <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadEnCours(true);
+                      try {
+                        const url = await uploaderImageSupabase(f, 'produits');
+                        if (url) {
+                          setFormProduit((prev) => ({ ...prev, image: url }));
+                        }
+                      } finally {
+                        setUploadEnCours(false);
+                      }
+                    }}
+                    className="w-full text-xs"
+                  />
+                  {uploadEnCours && (
+                    <p className="text-xs text-orange-600 mt-1">Compression et envoi de l'image en cours...</p>
+                  )}
+                  {!uploadEnCours && formProduit.image && (
+                    <img src={formProduit.image} alt="Aperçu" className="mt-2 h-20 w-20 object-cover rounded-lg border" />
+                  )}
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Description *</label>
                 <textarea required rows={3} value={formProduit.description} onChange={(e) => setFormProduit({ ...formProduit, description: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
               </div>
-              <button type="submit" className="w-full py-3 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
+              <button type="submit" disabled={uploadEnCours} className="w-full py-3 rounded-xl bg-[#ef233c] disabled:opacity-50 text-white font-bold text-sm">{uploadEnCours ? "Envoi de l'image..." : "Enregistrer"}</button>
             </form>
           </div>
         )}
@@ -940,12 +1035,26 @@ export default function App() {
         date: new Date().toLocaleString('fr-FR')
       };
 
+      const imagesASupprimerStockZero = [];
       setProduits((prev) =>
-        prev.map((p) => {
+        prev.reduce((acc, p) => {
           const achete = articlesCommande.find((a) => a.produitId === p.id);
-          return achete ? { ...p, stock: Math.max(0, p.stock - achete.quantite), ventes: (p.ventes || 0) + achete.quantite } : p;
-        })
+          if (!achete) {
+            acc.push(p);
+            return acc;
+          }
+          const nouveauStock = Math.max(0, Number(p.stock || 0) - Number(achete.quantite || 0));
+          if (nouveauStock <= 0) {
+            if (p.image) imagesASupprimerStockZero.push(p.image);
+          } else {
+            acc.push({ ...p, stock: nouveauStock, ventes: (p.ventes || 0) + achete.quantite });
+          }
+          return acc;
+        }, [])
       );
+      if (imagesASupprimerStockZero.length > 0) {
+        Promise.all(imagesASupprimerStockZero.map((imgUrl) => supprimerImageSupabase(imgUrl)));
+      }
 
       setCommandes((prev) => [nouvelleCommande, ...prev]);
 
@@ -1384,14 +1493,28 @@ export default function App() {
     };
 
     const supprimerBoutique = (boutiqueId) => {
+      const prodsBoutique = produits.filter((p) => p.boutiqueId === boutiqueId);
+      prodsBoutique.forEach((p) => { if (p.image) supprimerImageSupabase(p.image); });
       setBoutiques((prev) => prev.filter((b) => b.id !== boutiqueId));
       setProduits((prev) => prev.filter((p) => p.boutiqueId !== boutiqueId));
-      notifierToast("Boutique et ses produits supprimés.");
+      notifierToast("Boutique, produits et images supprimés.");
     };
 
     const supprimerProduit = (produitId) => {
+      const cible = produits.find((p) => p.id === produitId);
+      if (cible?.image) supprimerImageSupabase(cible.image);
       setProduits((prev) => prev.filter((p) => p.id !== produitId));
-      notifierToast("Produit retiré du catalogue.");
+      notifierToast("Produit et image supprimés.");
+    };
+
+    const supprimerImageProduitAdmin = async (produit) => {
+      if (!produit?.image) {
+        notifierToast("Aucune image associée à ce produit.", "erreur");
+        return;
+      }
+      await supprimerImageSupabase(produit.image);
+      setProduits((prev) => prev.map((p) => (p.id === produit.id ? { ...p, image: "" } : p)));
+      notifierToast("Image supprimée du bucket.");
     };
 
     const statutsCommande = ["En attente", "Confirmée", "Payée", "Livrée", "Annulée"];
@@ -1585,12 +1708,24 @@ export default function App() {
                         {p.categorie || "Divers"} • {Number(p.prix || 0).toLocaleString("fr-FR")} Ar • Stock : {p.stock ?? "—"}
                       </p>
                     </div>
-                    <button
-                      onClick={() => supprimerProduit(p.id)}
-                      className="px-3 py-1.5 rounded-xl bg-red-50 text-red-700 font-bold"
-                    >
-                      Supprimer
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {p.image && (
+                        <button
+                          type="button"
+                          onClick={() => supprimerImageProduitAdmin(p)}
+                          className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 font-bold"
+                        >
+                          Supprimer image
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => supprimerProduit(p.id)}
+                        className="px-3 py-1.5 rounded-xl bg-red-50 text-red-700 font-bold"
+                      >
+                        Supprimer
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
