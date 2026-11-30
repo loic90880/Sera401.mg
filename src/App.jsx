@@ -244,16 +244,25 @@ export default function App() {
           const safeId = table === "products" ? (Number.isFinite(parsedId) && parsedId > 0 ? parsedId : Date.now()) : parsedId;
           return { id: safeId, raw: { ...it, id: safeId }, updated_at: new Date().toISOString() };
         });
+      let hadUpsertError = false;
       if (rows.length > 0) {
         const { error: upErr } = await supabase.from(table).upsert(rows, { onConflict: "id" });
-        if (upErr) console.error("Erreur upsert " + table + ":", upErr.message, upErr);
+        if (upErr) {
+          hadUpsertError = true;
+          console.error("Erreur upsert " + table + ":", upErr.message, upErr);
+          if (typeof notifierToast === "function") {
+            notifierToast("Supabase (" + table + "): " + upErr.message, "erreur");
+          }
+        }
       }
-      const { data: existing, error: selectErr } = await supabase.from(table).select('id');
-      if (!selectErr && Array.isArray(existing)) {
-        const keepIds = new Set(rows.map((r) => r.id));
-        const toDelete = existing.map((e) => e.id).filter((id) => !keepIds.has(id));
-        if (toDelete.length > 0) {
-          await supabase.from(table).delete().in('id', toDelete);
+      if (!hadUpsertError) {
+        const { data: existing, error: selectErr } = await supabase.from(table).select('id');
+        if (!selectErr && Array.isArray(existing)) {
+          const keepIds = new Set(rows.map((r) => r.id));
+          const toDelete = existing.map((e) => e.id).filter((id) => !keepIds.has(id));
+          if (toDelete.length > 0) {
+            await supabase.from(table).delete().in('id', toDelete);
+          }
         }
       }
     } catch (e) {
