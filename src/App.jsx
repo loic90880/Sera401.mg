@@ -406,13 +406,24 @@ const VueEspaceClient = ({
   const mesProduitsFavoris = produits.filter((p) => favoris.includes(`${utilisateurActif.id}_${p.id}`));
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 mb-6 flex flex-wrap justify-between items-center gap-4">
-        <div>
-          <h1 className="text-xl font-extrabold">{utilisateurActif.nom}</h1>
-          <p className="text-xs text-gray-500">{utilisateurActif.ville} • {utilisateurActif.quartier}</p>
+    <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 py-5 sm:py-8 space-y-6">
+      <div className="bg-[var(--bg-surface)] rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-[var(--border-light)] shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--brand-soft)] text-[#ef233c] font-extrabold text-base flex items-center justify-center shrink-0">
+            {(utilisateurActif.nom || "C").charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#ef233c] block">{ongletClient === 'profil' ? 'Profil' : 'Espace Client'}</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg sm:text-xl font-extrabold text-[var(--text-main)]">{utilisateurActif.nom}</h1>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--brand-soft)] text-[#ef233c]">{ongletClient === 'profil' ? 'Profil' : 'Espace Client'}</span>
+            </div>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">{utilisateurActif.ville} • {utilisateurActif.quartier}</p>
+          </div>
         </div>
-        <div className="relative z-40 flex flex-wrap gap-2" onClickCapture={(e) => { console.log("Capture sur barre onglets admin:", e.target); }}>
+        <div className="relative z-10 flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 lg:flex-wrap" onClickCapture={(e) => { console.log("Capture sur barre onglets admin:", e.target); }}>
           {[
             { id: 'commandes', label: `Commandes (${mesCommandes.length})` },
             { id: 'favoris', label: `Favoris (${mesProduitsFavoris.length})` },
@@ -421,7 +432,7 @@ const VueEspaceClient = ({
             { id: 'profil', label: 'Profil' },
             ...(utilisateurActif?.role === 'client' ? [{ id: 'devenir_vendeur', label: 'Devenir vendeur' }] : [])
           ].map((t) => (
-            <button key={t.id} onClick={() => setOngletClient(t.id)} className={`px-4 py-2 rounded-xl text-xs font-bold ${ongletClient === t.id ? 'bg-[#ef233c] text-white' : 'bg-gray-100 text-gray-700'}`}>
+            <button key={t.id} onClick={() => setOngletClient(t.id)} className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold transition-all ${ongletClient === t.id ? 'bg-[#ef233c] text-white shadow-sm' : 'bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-light)] hover:border-[#ef233c]/40'}`}>
               {t.label}
             </button>
           ))}
@@ -599,7 +610,7 @@ function App() {
   const [avis, setAvis] = useState(() => chargerStorage('reviews', []));
   const [notifications, setNotifications] = useState(() => chargerStorage('notifications', []));
 
-  const [vue, setVue] = useState('accueil');
+  const [vue, setVue] = useState(() => chargerStorage('currentVue', 'accueil'));
   const [recherche, setRecherche] = useState('');
   const [categorieFiltre, setCategorieFiltre] = useState('Toutes');
   const [villeFiltre, setVilleFiltre] = useState('Toutes');
@@ -637,6 +648,21 @@ function App() {
   const [menuOutilsOuvert, setMenuOutilsOuvert] = useState(false);
   const [menuCompteOuvert, setMenuCompteOuvert] = useState(false);
   const [rechercheOuverte, setRechercheOuverte] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("sera401mg_currentVue", JSON.stringify(vue));
+    } catch {}
+  }, [vue]);
+
+  useEffect(() => {
+    if (vue === "admin" && utilisateurActif?.role !== "admin") {
+      setVue("accueil");
+    } else if (vue === "vendeur" && utilisateurActif?.role !== "vendeur" && utilisateurActif?.role !== "admin") {
+      setVue("accueil");
+    }
+  }, [vue, utilisateurActif]);
+
 
   useEffect(() => {
     localStorage.setItem('sera401mg_themeLight', JSON.stringify(themeClair));
@@ -719,7 +745,7 @@ function App() {
   }, []);
 
   const syncTableSupabase = async (table, items) => {
-    if (!supabase || !supabasePret || !Array.isArray(items)) return;
+    if (!supabase || !supabasePret || !Array.isArray(items) || items.length === 0) return;
     try {
       const rows = items
         .filter((it) => it && it.id !== undefined && it.id !== null && it.id !== "")
@@ -786,10 +812,21 @@ function App() {
   };
 
   const ajouterNotification = (userId, titre, message) => {
-    setNotifications((prev) => [{
+    const nouvelle = {
       id: Date.now().toString() + Math.random().toString(36).slice(2, 6),
       userId, titre, message, lu: false, date: new Date().toLocaleString('fr-FR')
-    }, ...prev]);
+    };
+    setNotifications((prev) => [nouvelle, ...prev]);
+    const estPourMoi =
+      utilisateurActif &&
+      (String(userId) === String(utilisateurActif.id) ||
+        (userId === "admin" && utilisateurActif.role === "admin"));
+    if (estPourMoi) {
+      notifierToast(titre + (message ? " — " + message : ""), "succes");
+      if (typeof envoyerNotificationApp === "function") {
+        envoyerNotificationApp(titre, message).catch(() => {});
+      }
+    }
   };
 
   const maBoutique = useMemo(
@@ -798,9 +835,92 @@ function App() {
   );
 
   const mesNotifications = useMemo(
-    () => (utilisateurActif ? notifications.filter((n) => n.userId === utilisateurActif.id) : []),
+    () =>
+      utilisateurActif
+        ? notifications.filter(
+            (n) =>
+              String(n.userId) === String(utilisateurActif.id) ||
+              (utilisateurActif.role === "admin" && n.userId === "admin")
+          )
+        : [],
     [notifications, utilisateurActif]
   );
+
+  useEffect(() => {
+    if (!supabase || !supabasePret) return;
+    let knownOrders = new Set((commandes || []).map((c) => String(c.id)));
+    let knownRequests = new Set((demandesVendeur || []).map((r) => String(r.id)));
+    let firstTick = true;
+
+    const tick = async () => {
+      try {
+        if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
+          navigator.serviceWorker.controller.postMessage({ type: "CHECK_NEW_DATA" });
+        }
+        const [ordRes, reqRes] = await Promise.all([
+          supabase.from("orders").select("id, raw"),
+          supabase.from("vendor_requests").select("id, raw")
+        ]);
+        const remoteOrders = !ordRes.error && Array.isArray(ordRes.data)
+          ? ordRes.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }))
+          : null;
+        const remoteRequests = !reqRes.error && Array.isArray(reqRes.data)
+          ? reqRes.data.map((r) => ({ ...(r.raw || {}), id: r.raw?.id ?? r.id }))
+          : null;
+
+        if (firstTick) {
+          if (remoteOrders) knownOrders = new Set(remoteOrders.map((o) => String(o.id)));
+          if (remoteRequests) knownRequests = new Set(remoteRequests.map((r) => String(r.id)));
+          firstTick = false;
+          return;
+        }
+
+        if (remoteOrders) {
+          const addedOrders = remoteOrders.filter((o) => !knownOrders.has(String(o.id)));
+          if (addedOrders.length > 0) {
+            setCommandes((prev) => {
+              const map = new Map((prev || []).map((item) => [String(item.id), item]));
+              for (const item of remoteOrders) map.set(String(item.id), { ...(map.get(String(item.id)) || {}), ...item });
+              return Array.from(map.values());
+            });
+            for (const o of addedOrders) {
+              knownOrders.add(String(o.id));
+              if (utilisateurActif?.role === "admin") {
+                ajouterNotification("admin", "Nouvelle commande", "Commande #" + o.id + " reçue.");
+              }
+              if (o.vendeurId && utilisateurActif && String(o.vendeurId) === String(utilisateurActif.id)) {
+                ajouterNotification(utilisateurActif.id, "Nouvelle commande boutique", "Commande #" + o.id + " reçue.");
+              }
+            }
+          }
+        }
+
+        if (remoteRequests) {
+          const addedReqs = remoteRequests.filter((r) => !knownRequests.has(String(r.id)));
+          if (addedReqs.length > 0) {
+            setDemandesVendeur((prev) => {
+              const map = new Map((prev || []).map((item) => [String(item.id), item]));
+              for (const item of remoteRequests) map.set(String(item.id), { ...(map.get(String(item.id)) || {}), ...item });
+              return Array.from(map.values());
+            });
+            for (const r of addedReqs) {
+              knownRequests.add(String(r.id));
+              if (utilisateurActif?.role === "admin") {
+                ajouterNotification(
+                  "admin",
+                  "Nouvelle demande vendeur",
+                  (r.nomBoutique || r.nomComplet || r.id) + " en attente."
+                );
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    };
+
+    const interval = setInterval(tick, 12000);
+    return () => clearInterval(interval);
+  }, [supabasePret, utilisateurActif]);
 
   const produitsFiltres = useMemo(() => {
     return produits
@@ -957,12 +1077,12 @@ function App() {
           notifierToast('Cet email est déjà utilisé.', 'erreur');
           return;
         }
-        const nouvelUtilisateur = { id: 'usr_' + Date.now(), ...form, creeLe: new Date().toLocaleDateString('fr-FR') };
+        const nouvelUtilisateur = { id: 'usr_' + Date.now(), ...form, role: 'client', role: 'client', creeLe: new Date().toLocaleDateString('fr-FR') };
         setUtilisateurs((prev) => [...prev, nouvelUtilisateur]);
         setUtilisateurActif(nouvelUtilisateur);
         ajouterNotification(nouvelUtilisateur.id, `Bienvenue sur ${BRAND}`, 'Votre compte est prêt.');
         notifierToast('Compte créé avec succès !');
-        setVue(form.role === 'vendeur' ? 'vendeur' : 'accueil');
+        setVue('accueil');
       } else {
         const trouve = utilisateurs.find((u) => u.email.toLowerCase() === form.email.toLowerCase() && u.motDePasse === form.motDePasse);
         if (!trouve) {
@@ -1003,10 +1123,6 @@ function App() {
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Quartier / Adresse</label>
                 <input required type="text" value={form.quartier} onChange={(e) => setForm({ ...form, quartier: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setForm({ ...form, role: 'client' })} className={`py-2 px-3 rounded-xl text-xs font-bold border ${form.role === 'client' ? 'bg-[var(--brand-soft)] border-[#ef233c] text-[#ef233c]' : 'border-gray-200 text-gray-600'}`}>Client Acheteur</button>
-                <button type="button" onClick={() => setForm({ ...form, role: 'vendeur' })} className={`py-2 px-3 rounded-xl text-xs font-bold border ${form.role === 'vendeur' ? 'bg-orange-50 border-orange-500 text-orange-700' : 'border-gray-200 text-gray-600'}`}>Vendeur / Boutique</button>
               </div>
             </>
           )}
@@ -1157,37 +1273,61 @@ function App() {
     };
 
     return (
-      <div className="max-w-7xl mx-auto w-full px-3 sm:px-4 py-4 sm:py-6">
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 py-5 sm:py-8 space-y-6">
+        <div className="bg-[var(--bg-surface)] rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-[var(--border-light)] shadow-sm flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-[var(--brand-soft)] overflow-hidden flex items-center justify-center">
+            <div className="w-16 h-16 rounded-2xl bg-[var(--brand-soft)] border border-[var(--border-light)] overflow-hidden flex items-center justify-center shrink-0">
               {maBoutique.logo ? <img src={maBoutique.logo} alt="" className="w-full h-full object-cover" /> : <Store className="w-8 h-8 text-[#ef233c]" />}
             </div>
             <div>
-              <h1 className="text-xl font-extrabold text-gray-900">{maBoutique.nom}</h1>
-              <p className="text-xs text-gray-500">{maBoutique.ville} • {maBoutique.telephonePaiement}</p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#ef233c] block">Boutique</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-lg sm:text-xl font-extrabold text-[var(--text-main)]">{maBoutique.nom}</h1>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--brand-soft)] text-[#ef233c]">Boutique Vendeur</span>
+                </div>
+              </div>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">{maBoutique.ville} • {maBoutique.telephonePaiement}</p>
             </div>
           </div>
 
+          <div className="w-full pt-3 border-t border-[var(--border-light)] grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+            {[
+              { id: "apercu", titre: "Aperçu" },
+              { id: "publier", titre: "Publier" },
+              { id: "produits", titre: "Produits" },
+              { id: "commandes", titre: "Commandes" },
+              { id: "parametres", titre: "Paramètres" }
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setOngletVendeur(item.id)}
+                className={`aspect-square rounded-2xl p-2 flex flex-col items-center justify-center text-center transition-all border ${ongletVendeur === item.id ? "bg-[#ef233c] text-white border-[#ef233c] shadow-sm" : "bg-[var(--bg-card)] text-[var(--text-main)] border-[var(--border-light)] hover:border-[#ef233c]/40"}`}
+              >
+                <span className="text-xs font-extrabold leading-tight">{item.titre}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {ongletVendeur === 'apercu' && (
-          <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-gray-100">
-              <span className="text-xs font-semibold text-gray-500">Revenus confirmés</span>
-              <p className="text-lg sm:text-2xl font-extrabold text-[#ef233c] mt-1">{formatMGA(revenuTotal)}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-[var(--bg-surface)] p-5 rounded-2xl border border-[var(--border-light)] shadow-sm">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">Revenus confirmés</span>
+              <p className="text-xl sm:text-2xl font-extrabold text-[#ef233c] mt-1.5">{formatMGA(revenuTotal)}</p>
             </div>
-            <div className="bg-white p-5 rounded-2xl border border-gray-100">
-              <span className="text-xs font-semibold text-gray-500">Commandes</span>
-              <p className="text-lg sm:text-2xl font-extrabold text-gray-900 mt-1">{mesCommandesVendeur.length}</p>
+            <div className="bg-[var(--bg-surface)] p-5 rounded-2xl border border-[var(--border-light)] shadow-sm">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">Commandes</span>
+              <p className="text-xl sm:text-2xl font-extrabold text-[var(--text-main)] mt-1.5">{mesCommandesVendeur.length}</p>
             </div>
-            <div className="bg-white p-5 rounded-2xl border border-gray-100">
-              <span className="text-xs font-semibold text-gray-500">Produits actifs</span>
-              <p className="text-lg sm:text-2xl font-extrabold text-gray-900 mt-1">{mesProduits.length}</p>
+            <div className="bg-[var(--bg-surface)] p-5 rounded-2xl border border-[var(--border-light)] shadow-sm">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">Produits actifs</span>
+              <p className="text-xl sm:text-2xl font-extrabold text-[var(--text-main)] mt-1.5">{mesProduits.length}</p>
             </div>
-            <div className="bg-white p-5 rounded-2xl border border-gray-100">
-              <span className="text-xs font-semibold text-gray-500">Stock faible (≤ 3)</span>
-              <p className="text-lg sm:text-2xl font-extrabold text-red-600 mt-1">{mesProduits.filter((p) => p.stock <= 3).length}</p>
+            <div className="bg-[var(--bg-surface)] p-5 rounded-2xl border border-[var(--border-light)] shadow-sm">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">Stock faible (≤ 3)</span>
+              <p className="text-xl sm:text-2xl font-extrabold text-[#ef233c] mt-1.5">{mesProduits.filter((p) => p.stock <= 3).length}</p>
             </div>
           </div>
         )}
@@ -1477,7 +1617,31 @@ function App() {
         }
       }
       setPanier([]);
-      ajouterNotification(utilisateurActif.id, 'Commande enregistrée', `Commande #${nouvelleCommande.id.slice(-6)} créée.`);
+      const refCmd = String(nouvelleCommande.id).slice(-6);
+      const totalCmd = Number(nouvelleCommande.total || 0).toLocaleString("fr-FR");
+      ajouterNotification(utilisateurActif.id, 'Commande enregistrée', `Commande #${refCmd} créée.`);
+      ajouterNotification(
+        "admin",
+        "Nouvelle commande client",
+        `Commande #${refCmd} (${totalCmd} Ar) par ${utilisateurActif.nom || utilisateurActif.email || "Client"}.`
+      );
+      const vendeursConcernes = Array.from(
+        new Set(
+          (nouvelleCommande.articles || [])
+            .map((a) => a.vendeurId || a.proprietaireId)
+            .filter(Boolean)
+            .map(String)
+        )
+      );
+      for (const vid of vendeursConcernes) {
+        if (vid !== String(utilisateurActif.id)) {
+          ajouterNotification(
+            vid,
+            "Nouvelle commande reçue",
+            `Commande #${refCmd} (${totalCmd} Ar) à préparer.`
+          );
+        }
+      }
       notifierToast('Commande validée !');
       setOngletClient('commandes');
       setVue('client');
@@ -2080,7 +2244,7 @@ function App() {
               Connecté en tant que {utilisateurActif.nom} ({utilisateurActif.email})
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="relative z-10 flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 lg:flex-wrap mt-4 pt-4 border-t border-[var(--border-light)]">
             {[
               { id: "apercu", label: "Aperçu" },
               { id: "commandes", label: `Commandes (${commandes.length})` },
@@ -2583,7 +2747,7 @@ function App() {
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--bg-page)] text-[var(--text-main)] flex flex-col transition-colors">
       {toast && (
-        <div className={`fixed bottom-20 md:bottom-6 right-4 z-50 px-4 py-3 rounded-2xl shadow-2xl text-white text-xs font-bold flex items-center gap-2 ${toast.type === 'erreur' ? 'bg-red-600' : 'bg-[#ef233c]'}`}>
+        <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-6 md:right-4 z-50 max-w-[calc(100vw-2rem)] w-max px-4 py-3 rounded-2xl shadow-2xl text-white text-xs font-bold flex items-center gap-2 ${toast.type === 'erreur' ? 'bg-red-600' : 'bg-[#ef233c]'}`}>
           <CheckCircle className="w-4 h-4" /> {toast.message}
         </div>
       )}
@@ -2739,8 +2903,6 @@ function App() {
 
         {vue === 'panier' && (
           <div className="max-w-4xl mx-auto w-full px-3 sm:px-4 py-5 sm:py-8">
-            <div className="flex items-center justify-between gap-3 mb-6">
-              <div className="flex items-center justify-between gap-3 mb-6">
     <div className="flex items-center justify-between gap-3 mb-6">
       <h1 className="text-lg sm:text-2xl font-extrabold">Mon Panier</h1>
               {panier.length > 0 && (
@@ -2757,10 +2919,6 @@ function App() {
               )}
       
     </div>
-    
-  </div>
-              
-            </div>
             {panier.length === 0 ? (
               <div className="bg-[var(--bg-card)] rounded-3xl p-10 text-center border border-[var(--border-light)] text-[var(--text-muted)]">
                 Votre panier est vide.
@@ -2797,6 +2955,36 @@ function App() {
                     Passer la commande
                   </button>
                 </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {vue === 'promotions' && (
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5 space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-light)]">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-[#ef233c] text-white text-[10px] font-extrabold uppercase">Flash</span>
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">Promotions</h1>
+                <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[#ef233c] text-xs font-extrabold">
+                  {produitsPromo.length}
+                </span>
+              </div>
+              <button
+                onClick={() => setVue('catalogue')}
+                className="text-xs font-bold text-[#ff7b54] hover:text-[#ef233c]"
+              >
+                Tout le catalogue
+              </button>
+            </div>
+            {produitsPromo.length === 0 ? (
+              <div className="bg-[var(--bg-card)] rounded-2xl p-8 border border-[var(--border-light)] text-center space-y-2">
+                <p className="text-sm font-extrabold">Aucune promotion active</p>
+                <p className="text-xs text-[var(--text-muted)]">Revenez bientôt pour découvrir les offres flash.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {produitsPromo.map((p) => <CarteProduit key={p.id} produit={p} />)}
               </div>
             )}
           </div>
@@ -3039,7 +3227,7 @@ function App() {
           </button>
 
           <button
-            onClick={() => setVue(utilisateurActif ? 'client' : 'auth')}
+            onClick={() => { if (utilisateurActif) { setMenuCompteOuvert(true); } else { setVue('auth'); } }}
             className={`flex flex-col items-center py-1 ${vue === 'client' || vue === 'auth' ? 'text-[#ef233c] font-extrabold' : 'text-[var(--text-muted)]'}`}
           >
             <span>{utilisateurActif ? utilisateurActif.nom.split(' ')[0] : 'Compte'}</span>
@@ -3074,27 +3262,11 @@ function App() {
                 <div className="rounded-2xl border border-[var(--border-light)] bg-[var(--bg-card)] divide-y divide-[var(--border-light)] overflow-hidden text-sm">
                   <button
                     type="button"
-                    onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('apercu'); setVue('vendeur'); }}
-                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
-                  >
-                    Tableau de bord
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('produits'); setVue('vendeur'); }}
                     className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
                   >
-                    Produits
+                    Ma boutique (Produits)
                   </button>
-                  {(utilisateurActif?.role === "vendeur" || utilisateurActif?.role === "admin") && (
-<button
-                    type="button"
-                    onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('publier'); setVue('vendeur'); }}
-                    className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
-                  >
-                    + Publier
-                  </button>
-                  )}
                   <button
                     type="button"
                     onClick={() => { setMenuCompteOuvert(false); setOngletVendeur('commandes'); setVue('vendeur'); }}
@@ -3107,7 +3279,7 @@ function App() {
                     onClick={() => { setMenuCompteOuvert(false); setOngletClient('commandes'); setVue('client'); }}
                     className="w-full text-left px-4 py-3 hover:bg-[var(--bg-surface)] font-medium"
                   >
-                    Mes achats & profil
+                    Mon profil
                   </button>
                   <button
                     type="button"

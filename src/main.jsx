@@ -17,6 +17,22 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.jsx';
 
+
+if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").then(async (reg) => {
+      try {
+        if ("periodicSync" in reg) {
+          const status = await navigator.permissions?.query?.({ name: "periodic-background-sync" }).catch(() => null);
+          if (!status || status.state === "granted") {
+            await reg.periodicSync.register("sera401-check-data", { minInterval: 15 * 60 * 1000 });
+          }
+        }
+      } catch (_) {}
+    }).catch(() => {});
+  });
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />
