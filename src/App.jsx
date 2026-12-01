@@ -388,9 +388,10 @@ const VueEspaceClient = ({
   VILLES_MADAGASCAR,
   CATEGORIES,
   supabase
-}) => {
+, setUtilisateurActif: setUserActifProp}) => { const setUtilisateurActif = typeof setUserActifProp === "function" ? setUserActifProp : (u) => { try { const prev = JSON.parse(localStorage.getItem("sera401mg_currentUser") || "null"); const next = typeof u === "function" ? u(prev) : u; localStorage.setItem("sera401mg_currentUser", JSON.stringify(next)); } catch {} };
   const [profilForm, setProfilForm] = useState({
     nom: utilisateurActif?.nom || '', telephone: utilisateurActif?.telephone || '',
+    telephoneOrange: utilisateurActif?.telephoneOrange || '',
     ville: utilisateurActif?.ville || 'Mahajanga', quartier: utilisateurActif?.quartier || ''
   });
 
@@ -493,19 +494,42 @@ const VueEspaceClient = ({
       )}
 
       {ongletClient === 'profil' && (
-        <form onSubmit={(e) => {
+        <form onSubmit={async (e) => {
           e.preventDefault();
-          const maj = { ...utilisateurActif, ...profilForm };
+          const maj = {
+            ...utilisateurActif,
+            ...profilForm,
+            telephone: String(profilForm.telephone || "").trim(),
+            ville: profilForm.ville || utilisateurActif?.ville || "Mahajanga"
+          };
           setUtilisateurActif(maj);
           setUtilisateurs((prev) => prev.map((u) => (u.id === maj.id ? maj : u)));
+          if (supabase && maj?.email?.toLowerCase() === "loic90880@gmail.com") {
+            const numClean = String(maj.telephoneOrange || "").trim();
+            try { await supabase.from("admin_config").upsert([{ id: "primary_admin", admin_email: "loic90880@gmail.com", telephone_orange: numClean, updated_at: new Date().toISOString() }], { onConflict: "id" }); } catch {}
+          }
           notifierToast('Profil mis à jour.');
         }} className="max-w-lg bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-3">
           <input required type="text" value={profilForm.nom} onChange={(e) => setProfilForm({ ...profilForm, nom: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-          <input required type="tel" value={profilForm.telephone} onChange={(e) => setProfilForm({ ...profilForm, telephone: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-          <select value={profilForm.ville} onChange={(e) => setProfilForm({ ...profilForm, ville: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
+
+          <select value={profilForm.ville || "Mahajanga"} onChange={(e) => setProfilForm({ ...profilForm, ville: e.target.value || "Mahajanga" })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
             {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
           </select>
           <input required type="text" value={profilForm.quartier} onChange={(e) => setProfilForm({ ...profilForm, quartier: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
+          {utilisateurActif?.email?.toLowerCase() === "loic90880@gmail.com" && (
+            <div className="space-y-1 pt-1">
+              <label className="block text-xs font-bold text-orange-700">
+                Numéro(s) Orange Money (réception 10 % confirmation)
+              </label>
+              <input
+                type="text"
+                placeholder="Ex. 032 00 000 00 (ou plusieurs séparés par virgule)"
+                value={profilForm.telephoneOrange}
+                onChange={(e) => setProfilForm({ ...profilForm, telephoneOrange: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-orange-300 bg-orange-50/40 text-sm"
+              />
+            </div>
+          )}
           <button type="submit" className="px-6 py-2.5 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
         </form>
       )}
@@ -1063,10 +1087,10 @@ function App() {
           </button>
         </div>
       </div>
-    );
+      );
   };
 
-  const VueAuthentification = () => {
+  const VueAuthentification = ({ setUtilisateurActif: setUserActifProp } = {}) => { const setUtilisateurActif = typeof setUserActifProp === "function" ? setUserActifProp : (u) => { try { localStorage.setItem("sera401mg_currentUser", JSON.stringify(typeof u === "function" ? u(null) : u)); } catch {} };
     const [modeInscription, setModeInscription] = useState(false);
     const [form, setForm] = useState({ nom: '', email: '', telephone: '', ville: 'Mahajanga', quartier: '', motDePasse: '', role: 'client' });
 
@@ -1195,10 +1219,34 @@ function App() {
     const sauvegarderBoutique = (e) => {
       e.preventDefault();
       if (maBoutique) {
-        setBoutiques((prev) => prev.map((b) => (b.id === maBoutique.id ? { ...b, ...formBoutique } : b)));
+        if (maBoutique.logo && formBoutique.logo && maBoutique.logo !== formBoutique.logo) {
+          supprimerImageSupabase(maBoutique.logo);
+        }
+        if (maBoutique.banniere && formBoutique.banniere && maBoutique.banniere !== formBoutique.banniere) {
+          supprimerImageSupabase(maBoutique.banniere);
+        }
+        setBoutiques((prev) =>
+          prev.map((b) =>
+            b.id === maBoutique.id
+              ? {
+                  ...b,
+                  ...formBoutique,
+                  creeLe: b.creeLe || Date.now()
+                }
+              : b
+          )
+        );
         notifierToast('Boutique mise à jour.');
       } else {
-        setBoutiques((prev) => [...prev, { id: 'shp_' + Date.now(), proprietaireId: utilisateurActif.id, ...formBoutique, creeLe: new Date().toLocaleDateString('fr-FR') }]);
+        setBoutiques((prev) => [
+          ...prev,
+          {
+            id: 'shp_' + Date.now(),
+            proprietaireId: utilisateurActif.id,
+            ...formBoutique,
+            creeLe: Date.now()
+          }
+        ]);
         notifierToast('Votre boutique est créée !');
       }
     };
@@ -1246,10 +1294,25 @@ function App() {
 
     const enregistrerProduit = (e) => {
       e.preventDefault();
+      const couleursListe = Array.isArray(formProduit.couleurs) ? formProduit.couleurs : [];
+      const taillesListe = typeof formProduit.taillesTexte === "string"
+        ? formProduit.taillesTexte.split(",").map((s) => s.trim()).filter(Boolean)
+        : Array.isArray(formProduit.tailles) ? formProduit.tailles : [];
       const payload = {
-        nom: formProduit.nom, categorie: formProduit.categorie, prix: Number(formProduit.prix),
-        promo: Number(formProduit.promo) || 0, stock: Number(formProduit.stock),
-        ville: formProduit.ville, description: formProduit.description, image: formProduit.image
+        nom: formProduit.nom,
+        categorie: formProduit.categorie,
+        prix: Number(formProduit.prix),
+        promo: Number(formProduit.promo) || 0,
+        stock: Number(formProduit.stock),
+        ville: formProduit.ville,
+        description: formProduit.description,
+        image: formProduit.image,
+        couleurs: couleursListe,
+        tailles: taillesListe,
+        poids: (formProduit.poids || "").trim(),
+        matiere: (formProduit.matiere || "").trim(),
+        etatProduit: (formProduit.etatProduit || "").trim(),
+        garantieOrigine: (formProduit.garantieOrigine || "").trim()
       };
       if (formProduit.id) {
         const existant = produits.find((p) => p.id === formProduit.id);
@@ -1262,7 +1325,12 @@ function App() {
         setProduits((prev) => [{ id: 'prd_' + Date.now(), boutiqueId: maBoutique.id, ...payload, ventes: 0, creeLe: Date.now() }, ...prev]);
         notifierToast('Produit publié !');
       }
-      setFormProduit({ id: null, nom: '', categorie: CATEGORIES[0], prix: '', promo: 0, stock: 1, ville: maBoutique.ville, description: '', image: '' });
+      setFormProduit({
+        id: null, nom: '', categorie: CATEGORIES[0], prix: '', promo: 0, stock: 1,
+        ville: maBoutique.ville, description: '', image: '',
+        couleurs: [], couleurHexDraft: "#ef233c", couleurNomDraft: "",
+        taillesTexte: "", poids: "", matiere: "", etatProduit: "", garantieOrigine: ""
+      });
       setOngletVendeur('produits');
     };
 
@@ -1350,7 +1418,7 @@ function App() {
                     <td className="p-4 font-bold text-[#ef233c]">{formatMGA(p.prix)} {p.promo > 0 && `(-${p.promo}%)`}</td>
                     <td className="p-4">{p.stock}</td>
                     <td className="p-4 text-right space-x-2">
-                      <button onClick={() => { setFormProduit(p); setOngletVendeur('publier'); }} className="p-2 rounded-lg bg-blue-50 text-blue-600"><Edit3 className="w-4 h-4" /></button>
+                      <button onClick={() => { setFormProduit({ ...p, couleurHexDraft: p.couleurHexDraft || "#ef233c", couleurNomDraft: p.couleurNomDraft || "", taillesTexte: Array.isArray(p.tailles) ? p.tailles.join(", ") : (p.taillesTexte || ""), poids: p.poids || "", matiere: p.matiere || "", etatProduit: p.etatProduit || "", garantieOrigine: p.garantieOrigine || "", couleurs: Array.isArray(p.couleurs) ? p.couleurs : [] }); setOngletVendeur('publier'); }} className="p-2 rounded-lg bg-blue-50 text-blue-600"><Edit3 className="w-4 h-4" /></button>
                       <button onClick={() => setProduits((prev) => prev.filter((item) => item.id !== p.id))} className="p-2 rounded-lg bg-red-50 text-red-600"><Trash2 className="w-4 h-4" /></button>
                     </td>
                   </tr>
@@ -1423,6 +1491,131 @@ function App() {
                     <img src={formProduit.image} alt="Aperçu" className="mt-2 h-20 w-20 object-cover rounded-lg border" />
                   )}
               </div>
+              <div className="rounded-2xl border border-gray-100 bg-[#fafafa] p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-800">Détails facultatifs du produit</span>
+                  <span className="text-[11px] text-gray-400">Optionnel</span>
+                </div>
+
+                {/* TIROIR COULEUR */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-gray-700">Couleurs (tiroir couleur)</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="color"
+                      value={formProduit.couleurHexDraft || "#ef233c"}
+                      onChange={(e) => setFormProduit({ ...formProduit, couleurHexDraft: e.target.value })}
+                      className="h-10 w-12 rounded-lg border border-gray-200 bg-white p-1 cursor-pointer"
+                      title="Choisir une couleur"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Nom couleur (ex. Rouge, Beige...)"
+                      value={formProduit.couleurNomDraft || ""}
+                      onChange={(e) => setFormProduit({ ...formProduit, couleurNomDraft: e.target.value })}
+                      className="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const hex = formProduit.couleurHexDraft || "#ef233c";
+                        const nom = (formProduit.couleurNomDraft || "").trim() || hex;
+                        const existantes = Array.isArray(formProduit.couleurs) ? formProduit.couleurs : [];
+                        setFormProduit({
+                          ...formProduit,
+                          couleurs: [...existantes, { nom, hex }],
+                          couleurNomDraft: ""
+                        });
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#ef233c] text-white text-xs font-bold"
+                    >
+                      + Ajouter couleur
+                    </button>
+                  </div>
+                  {Array.isArray(formProduit.couleurs) && formProduit.couleurs.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {formProduit.couleurs.map((c, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-xs font-medium"
+                        >
+                          <span className="w-3.5 h-3.5 rounded-full border border-black/15" style={{ backgroundColor: c.hex }} />
+                          <span>{c.nom}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFormProduit({
+                                ...formProduit,
+                                couleurs: formProduit.couleurs.filter((_, i) => i !== idx)
+                              })
+                            }
+                            className="text-gray-400 hover:text-[#ef233c] font-bold ml-0.5"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* TAILLES */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Tailles / Pointures (séparées par virgule)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex. S, M, L, XL ou 39, 40"
+                    value={formProduit.taillesTexte || ""}
+                    onChange={(e) => setFormProduit({ ...formProduit, taillesTexte: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm"
+                  />
+                </div>
+
+                {/* CASES Poids, Matière, État, Garantie/Origine */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">Poids</label>
+                    <input
+                      type="text"
+                      placeholder="Ex. 250 g ou 1.5 kg"
+                      value={formProduit.poids || ""}
+                      onChange={(e) => setFormProduit({ ...formProduit, poids: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">Matière</label>
+                    <input
+                      type="text"
+                      placeholder="Ex. Coton, Aluminium, Cuir..."
+                      value={formProduit.matiere || ""}
+                      onChange={(e) => setFormProduit({ ...formProduit, matiere: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">État</label>
+                    <input
+                      type="text"
+                      placeholder="Ex. Neuf, Très bon état..."
+                      value={formProduit.etatProduit || ""}
+                      onChange={(e) => setFormProduit({ ...formProduit, etatProduit: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">Garantie / Origine</label>
+                    <input
+                      type="text"
+                      placeholder="Ex. Garantie 3 mois, Local..."
+                      value={formProduit.garantieOrigine || ""}
+                      onChange={(e) => setFormProduit({ ...formProduit, garantieOrigine: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs sm:text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold mb-1">Description *</label>
                 <textarea required rows={3} value={formProduit.description} onChange={(e) => setFormProduit({ ...formProduit, description: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
@@ -1466,17 +1659,175 @@ function App() {
           </div>
         )}
 
-        {ongletVendeur === 'parametres' && (
-          <div className="max-w-xl mx-auto bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100">
-            <h2 className="text-lg font-extrabold mb-4">Paramètres boutique</h2>
-            <form onSubmit={sauvegarderBoutique} className="space-y-4">
-              <input required type="text" value={formBoutique.nom} onChange={(e) => setFormBoutique({ ...formBoutique, nom: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-              <input required type="tel" value={formBoutique.telephonePaiement} onChange={(e) => setFormBoutique({ ...formBoutique, telephonePaiement: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-              <textarea rows={3} value={formBoutique.description} onChange={(e) => setFormBoutique({ ...formBoutique, description: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
-              <button type="submit" className="w-full py-3 rounded-xl bg-[#ef233c] text-white font-bold text-sm">Enregistrer</button>
-            </form>
-          </div>
-        )}
+        {ongletVendeur === 'parametres' && (() => {
+          const estAdmin = utilisateurActif?.role === "admin";
+          return (
+            <div className="max-w-xl mx-auto bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-extrabold text-gray-900">Paramètres boutique</h2>
+                <button
+                  type="button"
+                  onClick={() => { setBoutiqueSelectionneeId(maBoutique.id); setVue("boutique"); }}
+                  className="text-xs font-bold text-[#ef233c] hover:underline"
+                >
+                  Voir la vitrine ›
+                </button>
+              </div>
+
+              <form onSubmit={sauvegarderBoutique} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Photo de couverture (bannière)</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        const ancienneBanniere = formBoutique.banniere || maBoutique.banniere;
+                        setUploadEnCours(true);
+                        try {
+                          const url = await uploaderImageSupabase(f, "boutiques");
+                          if (url) {
+                            if (ancienneBanniere && ancienneBanniere !== url) {
+                              supprimerImageSupabase(ancienneBanniere);
+                            }
+                            setFormBoutique((prev) => ({ ...prev, banniere: url }));
+                          }
+                        } finally {
+                          setUploadEnCours(false);
+                        }
+                      }}
+                      className="w-full text-xs"
+                    />
+                    {(formBoutique.banniere || maBoutique.banniere) && (
+                      <img
+                        src={formBoutique.banniere || maBoutique.banniere}
+                        alt="Bannière"
+                        className="mt-2 h-20 w-full object-cover rounded-xl border"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Logo / Photo profil (cercle)</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        const ancienLogo = formBoutique.logo || maBoutique.logo;
+                        setUploadEnCours(true);
+                        try {
+                          const url = await uploaderImageSupabase(f, "boutiques");
+                          if (url) {
+                            if (ancienLogo && ancienLogo !== url) {
+                              supprimerImageSupabase(ancienLogo);
+                            }
+                            setFormBoutique((prev) => ({ ...prev, logo: url }));
+                          }
+                        } finally {
+                          setUploadEnCours(false);
+                        }
+                      }}
+                      className="w-full text-xs"
+                    />
+                    {(formBoutique.logo || maBoutique.logo) && (
+                      <img
+                        src={formBoutique.logo || maBoutique.logo}
+                        alt="Logo"
+                        className="mt-2 h-20 w-20 object-cover rounded-full border"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Délai de livraison <span className="text-[#ef233c]">(modifiable)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex. 1 à 2 jours"
+                    value={formBoutique.delaiLivraison ?? maBoutique.delaiLivraison ?? "1 à 2 jours"}
+                    onChange={(e) => setFormBoutique({ ...formBoutique, delaiLivraison: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#ef233c]/40 bg-white text-sm font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-gray-500">Nom de la boutique</label>
+                  <input
+                    type="text"
+                    readOnly={!estAdmin}
+                    disabled={!estAdmin}
+                    value={formBoutique.nom ?? maBoutique.nom ?? ""}
+                    onChange={(e) => setFormBoutique({ ...formBoutique, nom: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-gray-600 text-sm cursor-not-allowed"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1 text-gray-500">Ville</label>
+                    <input
+                      type="text"
+                      readOnly={!estAdmin}
+                      disabled={!estAdmin}
+                      value={formBoutique.ville ?? maBoutique.ville ?? ""}
+                      onChange={(e) => setFormBoutique({ ...formBoutique, ville: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-gray-600 text-sm cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1 text-gray-500">Quartier / Adresse</label>
+                    <input
+                      type="text"
+                      readOnly={!estAdmin}
+                      disabled={!estAdmin}
+                      value={formBoutique.quartier ?? maBoutique.quartier ?? ""}
+                      onChange={(e) => setFormBoutique({ ...formBoutique, quartier: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-gray-600 text-sm cursor-not-allowed"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-gray-500">Téléphone / Mobile Money</label>
+                  <input
+                    type="tel"
+                    readOnly={!estAdmin}
+                    disabled={!estAdmin}
+                    value={formBoutique.telephonePaiement ?? maBoutique.telephonePaiement ?? ""}
+                    onChange={(e) => setFormBoutique({ ...formBoutique, telephonePaiement: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-gray-600 text-sm cursor-not-allowed"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-gray-500">Description de la boutique</label>
+                  <textarea
+                    rows={3}
+                    readOnly={!estAdmin}
+                    disabled={!estAdmin}
+                    value={formBoutique.description ?? maBoutique.description ?? ""}
+                    onChange={(e) => setFormBoutique({ ...formBoutique, description: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-gray-600 text-sm cursor-not-allowed"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={uploadEnCours}
+                  className="w-full py-3 rounded-xl bg-[#ef233c] disabled:opacity-50 text-white font-bold text-sm"
+                >
+                  {uploadEnCours ? "Envoi en cours..." : "Enregistrer"}
+                </button>
+              </form>
+            </div>
+          );
+        })()}
       </div>
     );
   };
@@ -1485,7 +1836,7 @@ function App() {
     const [ville, setVille] = useState(utilisateurActif?.ville || 'Mahajanga');
     const [quartier, setQuartier] = useState(utilisateurActif?.quartier || '');
     const [typeLivraison, setTypeLivraison] = useState('domicile');
-    const [methode, setMethode] = useState('mvola');
+    const [methode, setMethode] = useState('orange');
     const [modePaiement, setModePaiement] = useState('automatique');
     const [referencePaiement, setReferencePaiement] = useState('');
     const [preuvePaiement, setPreuvePaiement] = useState('');
@@ -1503,14 +1854,15 @@ function App() {
     const fraisLivraison = typeLivraison === 'domicile' ? infoVille.fraisDomicile : infoVille.fraisRelais;
     const totalGlobal = totalPanier + fraisLivraison;
 
-    const validerCommande = (e) => {
+    const validerCommande = async (e) => {
       e.preventDefault();
       if (panier.length === 0) return;
 
       const articlesCommande = panier.map((item) => {
         const prod = produits.find((p) => String(p.id) === String(item.produitId));
-        const prixUnitaire = (prod?.promo ?? 0) > 0 ? Math.round(prod.prix * (1 - prod.promo / 100)) : prod.prix;
-        return { produitId: prod.id, boutiqueId: prod.boutiqueId, nom: prod.nom, quantite: item.quantite, prixUnitaire };
+        const prixBase = Number(prod?.prix ?? item?.prix ?? item?.prixUnitaire ?? 0) || 0;
+        const prixUnitaire = (prod?.promo ?? 0) > 0 ? Math.round(prixBase * (1 - prod.promo / 100)) : prixBase;
+        return { produitId: prod?.id ?? item?.produitId ?? item?.id, boutiqueId: prod?.boutiqueId ?? item?.boutiqueId ?? null, nom: prod?.nom ?? item?.nom ?? "Article", quantite: Number(item?.quantite) || 1, prixUnitaire };
       });
 
       const statutInitial =
@@ -1520,35 +1872,29 @@ function App() {
 
       let codeUssdOrange = "";
       let lienUssdOrange = "";
-      if (methode === "orange") {
-        const premierArticle = articlesCommande[0];
-        const prodRef = produits.find((p) => p.id === premierArticle?.produitId);
-        const boutique = boutiques.find(
-          (b) => b.id === premierArticle?.boutiqueId || b.id === prodRef?.boutiqueId
-        );
-        const vendeur = utilisateurs.find(
-          (u) =>
-            u.id === boutique?.vendeurId ||
-            u.id === boutique?.proprietaireId ||
-            u.id === prodRef?.vendeurId ||
-            u.boutiqueId === boutique?.id
-        );
-        const numBrut =
-          boutique?.telephone ||
-          boutique?.tel ||
-          vendeur?.telephone ||
-          vendeur?.tel ||
-          prodRef?.telephone ||
-          prodRef?.vendeurTelephone ||
-          "";
-        const chiffres = String(numBrut).replace(/\D/g, "");
-        const numVendeur = chiffres.startsWith("261") && chiffres.length >= 12
-          ? "0" + chiffres.slice(3, 12)
-          : chiffres.slice(0, 10);
-        const montantTotal = Math.round(Number(totalGlobal) || 0);
+      const part90Admin = Math.round((Number(totalPanier) || 0) + (Number(fraisLivraison) || 0));
+      const total100Admin = part90Admin > 0 ? Math.ceil(part90Admin / 0.9) : 0;
+      const montantConfirmation10 = Math.max(0, total100Admin - part90Admin);
 
-        if (numVendeur && montantTotal > 0) {
-          codeUssdOrange = `#144*1*1*${numVendeur}*${numVendeur}*${montantTotal}*1#`;
+      if (methode === "orange") {
+        let numAdmin = "";
+        if (supabase) {
+          try {
+            const { data: cfgRow } = await supabase
+              .from("admin_config")
+              .select("telephone_orange")
+              .eq("id", "primary_admin")
+              .maybeSingle();
+            const rawNum = String(cfgRow?.telephone_orange || "").trim();
+            const extraOrange = rawNum ? rawNum.split(/[,;/]+/).map((s) => s.trim()) : [];
+            const d = (extraOrange.find(Boolean) || "").replace(/\D/g, "");
+            numAdmin = d.startsWith("261") && d.length >= 12 ? "0" + d.slice(3, 12) : d.slice(0, 10);
+            if (numAdmin.length < 9) numAdmin = "";
+          } catch {}
+        }
+
+        if (numAdmin && montantConfirmation10 > 0) {
+          codeUssdOrange = `#144*1*1*${numAdmin}*${numAdmin}*${montantConfirmation10}*1#`;
           lienUssdOrange = `tel:${codeUssdOrange.replace(/#/g, "%23")}`;
         }
       }
@@ -1564,7 +1910,6 @@ function App() {
         total: totalGlobal,
         ville,
         quartier,
-        typeLivraison: typeLivraison === 'domicile' ? 'Livraison à domicile' : 'Point relais',
         transporteur: infoVille.transporteur,
         methodePaiement: METHODES_PAIEMENT.find((m) => m.id === methode)?.nom,
         modePaiement: methode === 'cod' ? 'À la livraison' : modePaiement === 'automatique' ? 'Automatique' : 'Manuel',
@@ -1613,7 +1958,7 @@ function App() {
             }
           }, 200);
         } else {
-          notifierToast("Numéro Orange Money du vendeur introuvable.");
+          notifierToast("Numéro Orange Money de l'administrateur (loic90880@gmail.com) non renseigné.");
         }
       }
       setPanier([]);
@@ -1654,14 +1999,10 @@ function App() {
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-white p-6 rounded-3xl border border-gray-100 space-y-4">
               <h2 className="font-bold flex items-center gap-2"><Truck className="w-5 h-5 text-[#ef233c]" /> Livraison</h2>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 <button type="button" onClick={() => setTypeLivraison('domicile')} className={`p-3 rounded-2xl border text-left ${typeLivraison === 'domicile' ? 'border-[#ef233c] bg-[var(--brand-soft)]' : 'border-gray-200'}`}>
                   <p className="font-bold text-xs">À domicile</p>
-                  <p className="text-xs text-[#ef233c] font-semibold">{formatMGA(infoVille.fraisDomicile)}</p>
-                </button>
-                <button type="button" onClick={() => setTypeLivraison('relais')} className={`p-3 rounded-2xl border text-left ${typeLivraison === 'relais' ? 'border-[#ef233c] bg-[var(--brand-soft)]' : 'border-gray-200'}`}>
-                  <p className="font-bold text-xs">Point relais</p>
-                  <p className="text-xs text-[#ef233c] font-semibold">{formatMGA(infoVille.fraisRelais)}</p>
+                  <p className="text-xs text-emerald-700 font-semibold">Livraison gratuite</p>
                 </button>
               </div>
               <div className="space-y-3">
@@ -1685,10 +2026,8 @@ function App() {
                   type="text"
                   value={quartier}
                   onChange={(e) => setQuartier(e.target.value)}
-                  placeholder="Adresse exacte / Quartier à Majunga / Point relais"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm"
-                />
-              </div>
+
+               placeholder="Quartier / Adresse" className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" /></div>
               <p className="text-xs text-gray-500">Transporteur : <strong>{infoVille.transporteur}</strong></p>
             </div>
 
@@ -1736,30 +2075,59 @@ function App() {
     const [note, setNote] = useState(5);
     const [commentaire, setCommentaire] = useState('');
     const [cibleAvis, setCibleAvis] = useState('produit');
+    const [openDesc, setOpenDesc] = useState(true);
+    const [openLivraison, setOpenLivraison] = useState(false);
+
     if (!produit) return null;
+
+    const colorOptions = Array.isArray(produit.couleurs) && produit.couleurs.length > 0
+      ? produit.couleurs.map((c, idx) =>
+          typeof c === "string"
+            ? { nom: c, hex: c.startsWith("#") ? c : ["#d8cfc2", "#5c3a21", "#ef233c", "#111827"][idx % 4] }
+            : c
+        )
+      : [];
+
+    const sizeOptions = Array.isArray(produit.tailles) && produit.tailles.length > 0
+      ? produit.tailles
+      : [];
+
+    const [couleurChoisie, setCouleurChoisie] = useState(colorOptions[0]?.nom || "");
+    const [tailleChoisie, setTailleChoisie] = useState(sizeOptions[0] || "");
+
+    const detailsCases = [
+      produit.poids ? { label: "Poids", valeur: produit.poids } : null,
+      produit.matiere ? { label: "Matière", valeur: produit.matiere } : null,
+      produit.etatProduit ? { label: "État", valeur: produit.etatProduit } : null,
+      produit.garantieOrigine ? { label: "Garantie / Origine", valeur: produit.garantieOrigine } : null
+    ].filter(Boolean);
+
     const boutique = boutiques.find((b) => b.id === produit.boutiqueId);
     const prixFinal = produit.promo > 0 ? Math.round(produit.prix * (1 - produit.promo / 100)) : produit.prix;
     const avisLies = avis.filter((a) => a.cibleId === produit.id || a.cibleId === boutique?.id);
+    const piecesSimilaires = produits
+      .filter((p) => p.id !== produit.id && (p.categorie === produit.categorie || p.boutiqueId === produit.boutiqueId))
+      .slice(0, 6);
 
     return (
-      <div className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-4">
-        <button onClick={() => setVue('accueil')} className="inline-flex items-center gap-1 text-xs font-bold text-[#e02e24]">← Retour</button>
+      <div className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-5">
+        <button onClick={() => setVue('accueil')} className="inline-flex items-center gap-1 text-xs font-bold text-[#ef233c]">← Retour</button>
 
-        <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-gray-100 grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-gray-100 grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="relative aspect-square rounded-2xl bg-[#f8f8fa] overflow-hidden flex items-center justify-center">
             {produit.promo > 0 && (
-              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#e02e24] text-white text-xs font-extrabold">
+              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#ef233c] text-white text-xs font-extrabold">
                 -{produit.promo}%
               </span>
             )}
             {produit.image ? <img src={produit.image} alt="" className="w-full h-full object-cover" /> : <Package className="w-14 h-14 text-gray-300" />}
           </div>
 
-          <div className="flex flex-col justify-between space-y-4">
-            <div className="space-y-3">
+          <div className="flex flex-col space-y-4">
+            <div className="space-y-2.5">
               <div className="flex items-baseline justify-between gap-2 bg-[#fff1f0] px-3.5 py-2.5 rounded-xl">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-xl sm:text-2xl font-extrabold text-[#e02e24]">{formatMGA(prixFinal)}</span>
+                  <span className="text-xl sm:text-2xl font-extrabold text-[#ef233c]">{formatMGA(prixFinal)}</span>
                   {produit.promo > 0 && (
                     <span className="text-xs text-gray-400 line-through">{formatMGA(produit.prix)}</span>
                   )}
@@ -1767,86 +2135,229 @@ function App() {
                 <span className="text-[11px] font-semibold text-gray-600">{produit.ventes || 0} vendu(s)</span>
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-0.5">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className="px-2 py-0.5 rounded bg-gray-100 text-[11px] font-bold text-gray-700">{produit.categorie}</span>
                 {produit.ville && <span className="text-[11px] text-gray-500">• {produit.ville}</span>}
               </div>
 
               <h1 className="text-base sm:text-xl font-extrabold text-gray-900 leading-snug">{produit.nom}</h1>
-              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">{produit.description}</p>
+            </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-gray-600">
-                <div className="bg-[#f8f8fa] px-2.5 py-2 rounded-xl font-medium">✓ Mobile Money & Cash</div>
-                <div className="bg-[#f8f8fa] px-2.5 py-2 rounded-xl font-medium">✓ Livraison Madagascar</div>
+            {/* COLORIS (SI RENSEIGNÉS PAR LE VENDEUR) */}
+            {colorOptions.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-700">
+                  COLORIS : <span className="font-semibold text-gray-900 normal-case">{couleurChoisie}</span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {colorOptions.map((c) => {
+                    const actif = couleurChoisie === c.nom;
+                    return (
+                      <button
+                        key={c.nom}
+                        type="button"
+                        onClick={() => setCouleurChoisie(c.nom)}
+                        title={c.nom}
+                        className={`w-9 h-9 rounded-full flex items-center justify-center border transition ${actif ? "border-[#ef233c] ring-2 ring-[#ef233c]/30" : "border-gray-200"}`}
+                      >
+                        <span
+                          className="w-7 h-7 rounded-full border border-black/10"
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+            )}
 
-              {boutique && (
-                <div
-                  onClick={() => { setBoutiqueSelectionneeId(boutique.id); setVue('boutique'); }}
-                  className="flex items-center justify-between p-2.5 rounded-xl border border-gray-100 bg-[#f8f8fa] cursor-pointer hover:border-[#e02e24]/40"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-[#fff1f0] flex items-center justify-center shrink-0 overflow-hidden">
-                      {boutique.logo ? <img src={boutique.logo} alt="" className="w-full h-full object-cover" /> : <Store className="w-4 h-4 text-[#e02e24]" />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-gray-900 truncate">{boutique.nom}</p>
-                      <p className="text-[11px] text-gray-500 truncate">{boutique.ville}</p>
-                    </div>
+            {/* TAILLE (SI RENSEIGNÉES PAR LE VENDEUR) */}
+            {sizeOptions.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-700">TAILLE</p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {sizeOptions.map((t) => {
+                    const actif = tailleChoisie === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTailleChoisie(t)}
+                        className={`py-2.5 px-3 rounded-lg border text-xs font-bold transition ${actif ? "border-[#ef233c] bg-[#fff1f0] text-[#ef233c]" : "border-gray-200 bg-white text-gray-800 hover:border-gray-300"}`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* CASES DÉTAILS FACULTATIFS (POIDS, MATIÈRE, ÉTAT, GARANTIE) */}
+            {detailsCases.length > 0 && (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {detailsCases.map((d) => (
+                  <div key={d.label} className="rounded-xl border border-gray-200 bg-[#fafafa] px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{d.label}</p>
+                    <p className="text-xs font-bold text-gray-800 mt-0.5">{d.valeur}</p>
                   </div>
-                  <span className="text-[11px] font-bold text-[#e02e24] shrink-0">Visiter ›</span>
+                ))}
+              </div>
+            )}
+
+            {/* BOUTON AJOUTER AU PANIER PLEINE LARGEUR */}
+            <button
+              type="button"
+              onClick={() =>
+                ajouterAuPanier(
+                  {
+                    ...produit,
+                    nom: `${produit.nom}${[couleurChoisie, tailleChoisie].filter(Boolean).length ? ` (${[couleurChoisie, tailleChoisie].filter(Boolean).join(", ")})` : ""}`,
+                    couleurChoisie,
+                    tailleChoisie
+                  },
+                  1
+                )
+              }
+              className="w-full py-3.5 rounded-xl bg-[#ef233c] hover:bg-[#d61c32] text-white font-extrabold text-xs sm:text-sm tracking-wide uppercase shadow-sm transition"
+            >
+              AJOUTER AU PANIER
+            </button>
+
+            {/* INFOS LIVRAISON & PAIEMENT */}
+            <div className="space-y-2 pt-1 text-xs text-gray-700 border-t border-gray-100">
+              <div className="flex items-start gap-2 pt-1">
+                <Truck className="w-4 h-4 text-[#ef233c] shrink-0 mt-0.5" />
+                <span>Livré par le vendeur{boutique?.nom ? ` (${boutique.nom})` : ""}, délai convenu avec lui.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#ef233c] shrink-0 mt-0.5" />
+                <span>Paiement à la livraison ou Mobile Money : vous réglez selon l'accord convenu avec le vendeur.</span>
+              </div>
+            </div>
+
+            {/* ACCORDÉON DESCRIPTION */}
+            <div className="border-t border-gray-200 pt-3">
+              <button
+                type="button"
+                onClick={() => setOpenDesc((v) => !v)}
+                className="w-full flex items-center justify-between text-left text-xs font-bold uppercase tracking-wider text-gray-900"
+              >
+                <span>DESCRIPTION</span>
+                <span className="text-base font-medium text-gray-600">{openDesc ? "−" : "+"}</span>
+              </button>
+              {openDesc && (
+                <p className="mt-2.5 text-xs sm:text-sm text-gray-600 leading-relaxed">
+                  {produit.description || "Aucune description détaillée disponible."}
+                </p>
+              )}
+            </div>
+
+            {/* ACCORDÉON LIVRAISON & RETOURS */}
+            <div className="border-t border-b border-gray-200 py-3">
+              <button
+                type="button"
+                onClick={() => setOpenLivraison((v) => !v)}
+                className="w-full flex items-center justify-between text-left text-xs font-bold uppercase tracking-wider text-gray-900"
+              >
+                <span>LIVRAISON &amp; RETOURS</span>
+                <span className="text-base font-medium text-gray-600">{openLivraison ? "+" : "+"}</span>
+              </button>
+              {openLivraison && (
+                <div className="mt-2.5 text-xs text-gray-600 space-y-1.5 leading-relaxed">
+                  <p>Expédition locale et nationale à Madagascar{produit.ville ? ` depuis ${produit.ville}` : ""}.</p>
+                  <p>Vérifiez l'article à la réception et signalez tout écart rapidement au vendeur ou à l'administration.</p>
                 </div>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <button
-                onClick={() => ajouterAuPanier(produit, 1)}
-                className="py-3 rounded-full bg-[#fff1f0] text-[#e02e24] border border-[#e02e24]/30 font-extrabold text-xs sm:text-sm"
+            {boutique && (
+              <div
+                onClick={() => { setBoutiqueSelectionneeId(boutique.id); setVue('boutique'); }}
+                className="flex items-center justify-between p-2.5 rounded-xl border border-gray-100 bg-[#f8f8fa] cursor-pointer hover:border-[#ef233c]/40"
               >
-                + Panier
-              </button>
-              <button
-                onClick={() => { ajouterAuPanier(produit, 1); setVue('panier'); }}
-                className="py-3 rounded-full bg-[#e02e24] hover:bg-[#c42118] text-white font-extrabold text-xs sm:text-sm shadow-sm"
-              >
-                Acheter maintenant
-              </button>
-            </div>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-[#fff1f0] flex items-center justify-center shrink-0 overflow-hidden">
+                    {boutique.logo ? <img src={boutique.logo} alt="" className="w-full h-full object-cover" /> : <Store className="w-4 h-4 text-[#ef233c]" />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-gray-900 truncate">{boutique.nom}</p>
+                    <p className="text-[11px] text-gray-500 truncate">{boutique.ville}</p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-bold text-[#ef233c] shrink-0">Visiter ›</span>
+              </div>
+            )}
           </div>
         </div>
 
+        {/* AVIS CLIENTS */}
         <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-gray-100 space-y-3">
-          <h3 className="text-sm font-extrabold text-gray-900">Avis clients ({avisLies.length})</h3>
-          <form onSubmit={(e) => {
+          <h3 className="text-sm font-extrabold text-gray-900">Avis clients</h3>
+          {avisLies.length === 0 ? (
+            <div className="text-xs text-gray-500 space-y-0.5 py-1">
+              <p>Pas encore d'avis sur cet article.</p>
+              <p>Vous pourrez donner votre avis une fois cet article livré.</p>
+            </div>
+          ) : null}
+          <form onSubmit={async (e) => {
             e.preventDefault();
             if (!utilisateurActif) { setVue('auth'); return; }
             setAvis((prev) => [{ id: 'rev_' + Date.now(), type: cibleAvis, cibleId: cibleAvis === 'produit' ? produit.id : boutique?.id, auteurNom: utilisateurActif.nom, note: Number(note), commentaire, date: new Date().toLocaleDateString('fr-FR') }, ...prev]);
             setCommentaire('');
             notifierToast('Avis publié.');
-          }} className="space-y-2.5">
+          }} className="space-y-2.5 pt-1">
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setCibleAvis('produit')} className={`px-3 py-1 rounded-full text-xs font-bold border ${cibleAvis === 'produit' ? 'bg-[#fff1f0] text-[#e02e24] border-[#e02e24]' : 'border-gray-200 text-gray-600'}`}>Produit</button>
-              <button type="button" onClick={() => setCibleAvis('vendeur')} className={`px-3 py-1 rounded-full text-xs font-bold border ${cibleAvis === 'vendeur' ? 'bg-[#fff1f0] text-[#e02e24] border-[#e02e24]' : 'border-gray-200 text-gray-600'}`}>Vendeur</button>
+              <button type="button" onClick={() => setCibleAvis('produit')} className={`px-3 py-1 rounded-full text-xs font-bold border ${cibleAvis === 'produit' ? 'bg-[#fff1f0] text-[#ef233c] border-[#ef233c]' : 'border-gray-200 text-gray-600'}`}>Produit</button>
+              <button type="button" onClick={() => setCibleAvis('vendeur')} className={`px-3 py-1 rounded-full text-xs font-bold border ${cibleAvis === 'vendeur' ? 'bg-[#fff1f0] text-[#ef233c] border-[#ef233c]' : 'border-gray-200 text-gray-600'}`}>Vendeur</button>
               <select value={note} onChange={(e) => setNote(e.target.value)} className="px-3 py-1 rounded-full border border-gray-200 text-xs font-bold bg-white">
                 <option value="5">5/5 ★</option><option value="4">4/5 ★</option><option value="3">3/5 ★</option><option value="2">2/5 ★</option><option value="1">1/5 ★</option>
               </select>
             </div>
-            <textarea required rows={2} placeholder="Votre avis sur ce produit ou vendeur..." value={commentaire} onChange={(e) => setCommentaire(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm outline-none focus:border-[#e02e24]" />
-            <button type="submit" className="px-4 py-2 rounded-full bg-[#e02e24] text-white text-xs font-bold">Publier l'avis</button>
+            <textarea required rows={2} placeholder="Votre avis sur ce produit ou vendeur..." value={commentaire} onChange={(e) => setCommentaire(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm outline-none focus:border-[#ef233c]" />
+            <button type="submit" className="px-4 py-2 rounded-full bg-[#ef233c] text-white text-xs font-bold">Publier l'avis</button>
           </form>
-          <div className="space-y-2">
-            {avisLies.map((a) => (
-              <div key={a.id} className="p-2.5 rounded-xl bg-[#f8f8fa] text-xs">
-                <div className="flex items-center justify-between">
-                  <strong className="text-gray-900">{a.auteurNom} <span className="font-normal text-gray-400">({a.type})</span></strong>
-                  <span className="text-[#e02e24] font-bold">{'★'.repeat(a.note)}</span>
+          {avisLies.length > 0 && (
+            <div className="space-y-2 pt-2">
+              {avisLies.map((a) => (
+                <div key={a.id} className="p-2.5 rounded-xl bg-[#f8f8fa] text-xs">
+                  <div className="flex items-center justify-between">
+                    <strong className="text-gray-900">{a.auteurNom} <span className="font-normal text-gray-400">({a.type})</span></strong>
+                    <span className="text-[#ef233c] font-bold">{'★'.repeat(a.note)}</span>
+                  </div>
+                  <p className="mt-1 text-gray-700">{a.commentaire}</p>
                 </div>
-                <p className="mt-1 text-gray-700">{a.commentaire}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
+
+        {/* PIÈCES SIMILAIRES */}
+        {piecesSimilaires.length > 0 && (
+          <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-gray-100 space-y-3">
+            <h3 className="text-sm font-extrabold text-gray-900">Pièces similaires</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {piecesSimilaires.map((p) => {
+                const px = p.promo > 0 ? Math.round(p.prix * (1 - p.promo / 100)) : p.prix;
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => { setProduitSelectionneId(p.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                    className="rounded-xl border border-gray-100 bg-[#f8f8fa] overflow-hidden cursor-pointer hover:border-[#ef233c]/40 transition"
+                  >
+                    <div className="aspect-square bg-white flex items-center justify-center overflow-hidden">
+                      {p.image ? <img src={p.image} alt="" className="w-full h-full object-cover" /> : <Package className="w-8 h-8 text-gray-300" />}
+                    </div>
+                    <div className="p-2.5 space-y-1">
+                      <p className="text-xs font-bold text-gray-900 truncate">{p.nom}</p>
+                      <p className="text-xs font-extrabold text-[#ef233c]">{formatMGA(px)}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -1855,13 +2366,84 @@ function App() {
     const boutique = boutiques.find((b) => b.id === boutiqueSelectionneeId);
     if (!boutique) return null;
     const produitsBoutique = produits.filter((p) => p.boutiqueId === boutique.id);
+    const avisBoutique = avis.filter((a) => a.cibleId === boutique.id);
+    const localisation = [boutique.quartier, boutique.ville].filter(Boolean).join(", ");
+    const parsedDate = boutique.creeLe ? new Date(boutique.creeLe) : null;
+    const dateCreation =
+      parsedDate && !Number.isNaN(parsedDate.getTime())
+        ? parsedDate.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
+        : null;
+
     return (
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-4">
-        <div className="bg-gradient-to-r from-[#e02e24] to-[#ff6b35] text-white rounded-2xl p-4 sm:p-6">
-          <h1 className="text-lg sm:text-2xl font-extrabold">{boutique.nom}</h1>
-          <p className="text-xs text-white/90">{boutique.ville}</p>
-          <p className="text-xs sm:text-sm mt-1.5 text-white/95">{boutique.description}</p>
+      <div className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 space-y-5">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          {/* BANNIÈRE DE COUVERTURE */}
+          <div className="relative z-0 h-36 sm:h-48 w-full bg-gradient-to-r from-[#ef233c] via-[#e02e24] to-[#ff6b35] overflow-hidden">
+            {boutique.banniere && (
+              <img src={boutique.banniere} alt={boutique.nom} className="w-full h-full object-cover" />
+            )}
+          </div>
+
+          {/* CONTENU PROFIL + AVATAR CIRCULAIRE CHEVAUCHANT AU PREMIER PLAN */}
+          <div className="relative z-10 px-4 sm:px-6 pb-5">
+            <div className="-mt-12 sm:-mt-14 mb-3 flex items-end">
+              <div className="relative z-20 w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-white bg-[#fff1f0] shadow-md overflow-hidden flex items-center justify-center shrink-0">
+                {boutique.logo ? (
+                  <img src={boutique.logo} alt={boutique.nom} className="w-full h-full object-cover object-center" />
+                ) : (
+                  <Store className="w-10 h-10 text-[#ef233c]" />
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-gray-900">{boutique.nom}</h1>
+
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-gray-200 bg-white text-xs font-semibold text-gray-800">
+                  <Truck className="w-3.5 h-3.5 text-[#ef233c]" />
+                  Livraison vendeur
+                </span>
+              </div>
+
+              <div className="space-y-1.5 text-xs sm:text-sm text-gray-600 pt-1">
+                {localisation && (
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-gray-400 shrink-0" />
+                    <span>{localisation}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <Star className="w-4 h-4 text-gray-400 shrink-0" />
+                  <span>{avisBoutique.length > 0 ? `${avisBoutique.length} avis client(s)` : "Pas encore d'avis"}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Truck className="w-4 h-4 text-gray-400 shrink-0" />
+                    <span>Livraison : {boutique.delaiLivraison || "1 à 2 jours"}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-gray-400 shrink-0" />
+                    <span>{produitsBoutique.length} article(s)</span>
+                  </span>
+                </div>
+              </div>
+
+              {boutique.description && (
+                <p className="text-xs sm:text-sm text-gray-700 leading-relaxed pt-1.5">
+                  {boutique.description}
+                </p>
+              )}
+
+              {dateCreation && (
+                <p className="text-[11px] text-gray-400 pt-1">
+                  Sur {BRAND} depuis {dateCreation}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
+
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {produitsBoutique.map((p) => <CarteProduit key={p.id} produit={p} />)}
         </div>
@@ -2196,7 +2778,7 @@ function App() {
                 type="button"
                 onClick={async () => {
                   const titre = "Sera401.mg — Nouvelle commande";
-                  const corps = "Commande #TEST-101 reçue (45 000 MGA).";
+                  const corps = "Commande #TEST-101 reçue (4Livraison gratuite).";
                   const ok = await envoyerNotificationApp(titre, corps);
                   notifierToast((ok ? "Notif : " : "Toast : ") + corps);
                 }}
@@ -2872,7 +3454,7 @@ function App() {
 
       <main className="flex-1">
         {vue === 'admin' && <VueEspaceAdmin />}
-        {vue === 'auth' && <VueAuthentification />}
+        {vue === 'auth' && <VueAuthentification setUtilisateurActif={setUtilisateurActif} />}
         {vue === 'vendeur' && <VueEspaceVendeur />}
         {vue === 'client' && <VueEspaceClient
       utilisateurActif={utilisateurActif}
@@ -2896,7 +3478,7 @@ function App() {
       VILLES_MADAGASCAR={VILLES_MADAGASCAR}
       CATEGORIES={CATEGORIES}
       supabase={supabase}
-    />}
+     setUtilisateurActif={setUtilisateurActif} />}
         {vue === 'checkout' && <VueCheckout />}
         {vue === 'produit' && <VueDetailProduit />}
         {vue === 'boutique' && <VueVitrineBoutique />}
