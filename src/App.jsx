@@ -429,7 +429,6 @@ const VueEspaceClient = ({
             { id: 'commandes', label: `Commandes (${mesCommandes.length})` },
             { id: 'favoris', label: `Favoris (${mesProduitsFavoris.length})` },
             { id: 'paiements', label: 'Paiements' },
-            { id: 'notifications', label: `Notifications (${mesNotifications.length})` },
             { id: 'profil', label: 'Profil' },
             ...(utilisateurActif?.role === 'client' ? [{ id: 'devenir_vendeur', label: 'Devenir vendeur' }] : [])
           ].map((t) => (
@@ -2071,7 +2070,7 @@ function App() {
 
 
   const VueDetailProduit = () => {
-    const produit = produits.find((p) => p.id === produitSelectionneId);
+    const produit = produits.find((p) => String(p.id) === String(produitSelectionneId));
     const [note, setNote] = useState(5);
     const [commentaire, setCommentaire] = useState('');
     const [cibleAvis, setCibleAvis] = useState('produit');
@@ -3359,13 +3358,58 @@ function App() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-0.5">
-            <button
+            <div className="inline-flex items-center gap-1.5 shrink-0"><button
               onClick={() => setThemeClair((v) => !v)}
               aria-label="Changer le thème"
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-[var(--text-main)] hover:bg-[var(--bg-card)] shrink-0"
             >
               {themeClair ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button><div className="relative inline-flex items-center">
+    <button
+      type="button"
+      onClick={() => {
+    setMenuCompteOuvert(false);
+    setVue("notifications");
+  }}
+      aria-label="Notifications"
+      className="relative p-2 rounded-full border border-[var(--border-light)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[#ef233c] transition flex items-center justify-center shrink-0"
+    >
+      <Bell className="w-4 h-4" />
+      {Array.isArray(notifications) && notifications.filter((n) => !n.lu).length > 0 && (
+        <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#ef233c] text-white text-[10px] font-extrabold flex items-center justify-center">
+          {notifications.filter((n) => !n.lu).length}
+        </span>
+      )}
+    </button>
+    {menuCompteOuvert === "notif" && (
+      <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-full mt-2 w-72 max-w-[90vw] rounded-2xl bg-[var(--bg-card)] border border-[var(--border-light)] shadow-xl z-50 p-3 space-y-2">
+        <div className="flex items-center justify-between pb-2 border-b border-[var(--border-light)]">
+          <span className="text-xs font-extrabold">Notifications</span>
+          {typeof setNotifications === "function" && Array.isArray(notifications) && notifications.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, lu: true })))}
+              className="text-[11px] font-bold text-[#ef233c]"
+            >
+              Tout lire
             </button>
+          )}
+        </div>
+        {(!Array.isArray(notifications) || notifications.length === 0) ? (
+          <p className="text-xs text-[var(--text-muted)] py-3 text-center">Aucune notification pour le moment.</p>
+        ) : (
+          <div className="max-h-60 overflow-y-auto divide-y divide-[var(--border-light)]">
+            {notifications.slice(0, 8).map((n, idx) => (
+              <div key={n.id || idx} className="py-2 text-xs space-y-0.5">
+                <p className="font-semibold leading-snug">{n.titre || n.message || n.texte || "Notification"}</p>
+                {n.date && <p className="text-[10px] text-[var(--text-muted)]">{n.date}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+  </div></div>
 
             <button
               onClick={() => setVue('panier')}
@@ -3483,6 +3527,544 @@ function App() {
         {vue === 'produit' && <VueDetailProduit />}
         {vue === 'boutique' && <VueVitrineBoutique />}
 
+                {vue === "notifications" && (() => {
+          const DELAI_48H = 48 * 60 * 60 * 1000;
+          const maintenant = Date.now();
+          const roleStr = String(utilisateurActif?.role || "").toLowerCase().trim();
+          const estAdmin = roleStr.includes("admin");
+          const estVendeur = !estAdmin && (roleStr.includes("vendeur") || roleStr.includes("seller") || roleStr.includes("boutique"));
+          const userId = String(utilisateurActif?.id || utilisateurActif?.uid || utilisateurActif?.email || utilisateurActif?.nom || "invite").toLowerCase().trim();
+          const userEmail = String(utilisateurActif?.email || "").toLowerCase().trim();
+          const userNom = String(utilisateurActif?.nom || "").toLowerCase().trim();
+          const userShopId = String(utilisateurActif?.boutiqueId || utilisateurActif?.shopId || "").toLowerCase().trim();
+
+          const STATUTS_VENDEUR = [
+            "En attente de paiement",
+            "Paiement confirmé",
+            "Commande confirmée",
+            "En préparation",
+            "Expédiée",
+            "En livraison",
+            "Livrée",
+            "Annulée"
+          ];
+
+          let etatCmd = { messagesParCmd: {}, preuvesParCmd: {}, transmisesParCmd: {}, lusParUserCmd: [] };
+          try {
+            const brut = JSON.parse(localStorage.getItem("sera401mg_flux_cmd_v3") || "{}");
+            const msgsPropres = {};
+            if (brut.messagesParCmd && typeof brut.messagesParCmd === "object") {
+              Object.keys(brut.messagesParCmd).forEach((k) => {
+                const liste = Array.isArray(brut.messagesParCmd[k])
+                  ? brut.messagesParCmd[k].filter((m) => m && (m.permanent || !m.creeAt || (maintenant - Number(m.creeAt)) < DELAI_48H))
+                  : [];
+                if (liste.length > 0) msgsPropres[k] = liste;
+              });
+            }
+            etatCmd = {
+              messagesParCmd: msgsPropres,
+              preuvesParCmd: brut.preuvesParCmd && typeof brut.preuvesParCmd === "object" ? brut.preuvesParCmd : {},
+              transmisesParCmd: brut.transmisesParCmd && typeof brut.transmisesParCmd === "object" ? brut.transmisesParCmd : {},
+              lusParUserCmd: Array.isArray(brut.lusParUserCmd) ? brut.lusParUserCmd.map(String) : []
+            };
+            localStorage.setItem("sera401mg_flux_cmd_v3", JSON.stringify(etatCmd));
+          } catch {}
+
+          const sauvegarder = (next) => {
+            try {
+              localStorage.setItem("sera401mg_flux_cmd_v3", JSON.stringify(next));
+            } catch {}
+          };
+
+          const estLivree = (cmd) => {
+            const st = String(cmd?.statut || cmd?.status || "").toLowerCase().trim();
+            return st === "livrée" || st === "livree" || st === "livré" || st === "livre";
+          };
+
+          const appartientAuClientConnecte = (cmd) => {
+            const cmdUserId = String(cmd?.clientId || cmd?.acheteurId || cmd?.userId || cmd?.utilisateurId || "").toLowerCase().trim();
+            const cmdEmail = String(cmd?.email || cmd?.clientEmail || cmd?.acheteurEmail || "").toLowerCase().trim();
+            const cmdNom = String(cmd?.clientNom || cmd?.nomClient || cmd?.acheteurNom || cmd?.client || "").toLowerCase().trim();
+
+            if (utilisateurActif?.id && cmdUserId && cmdUserId === String(utilisateurActif.id).toLowerCase().trim()) return true;
+            if (userEmail && cmdEmail && cmdEmail === userEmail) return true;
+            if (userNom && cmdNom && cmdNom === userNom) return true;
+            return false;
+          };
+
+          const appartientAuVendeurConnecte = (cmd) => {
+            const idStr = String(cmd.id);
+            if (!etatCmd.transmisesParCmd[idStr]) return false;
+            const cmdShopId = String(cmd?.boutiqueId || cmd?.shopId || cmd?.vendeurId || cmd?.sellerId || "").toLowerCase().trim();
+            const cmdVendeurNom = String(cmd?.vendeurNom || cmd?.nomVendeur || cmd?.boutiqueNom || "").toLowerCase().trim();
+            if (userShopId && cmdShopId) return cmdShopId === userShopId;
+            if (utilisateurActif?.id && cmdShopId) return cmdShopId === String(utilisateurActif.id).toLowerCase().trim();
+            if (userNom && cmdVendeurNom) return cmdVendeurNom === userNom;
+            return true;
+          };
+
+          const formaterProduits = (cmd) => {
+            const liste = cmd?.articles || cmd?.produits || cmd?.items || cmd?.panier || [];
+            if (!Array.isArray(liste) || liste.length === 0) {
+              return cmd?.produitNom || cmd?.titre || "Articles de la commande";
+            }
+            return liste.map((it) => `${it?.nom || it?.titre || it?.name || "Produit"} (x${it?.quantite || it?.qty || it?.qte || 1})`).join(", ");
+          };
+
+          const formaterAdresse = (cmd) => {
+            const p = [cmd?.adresse, cmd?.adresseLivraison, cmd?.quartier, cmd?.ville, cmd?.region]
+              .map((x) => (typeof x === "string" ? x.trim() : ""))
+              .filter(Boolean);
+            return p.length > 0 ? p.join(" • ") : "Adresse non précisée";
+          };
+
+          const formaterClient = (cmd) => {
+            const nom = cmd?.clientNom || cmd?.nomClient || cmd?.acheteurNom || cmd?.client || "Client";
+            const tel = cmd?.telephone || cmd?.tel || cmd?.phone || cmd?.clientTelephone || "";
+            const email = cmd?.email || cmd?.clientEmail || "";
+            return [nom, tel, email].filter(Boolean).join(" • ");
+          };
+
+          const montantRecupere = (cmd) => {
+            const val = cmd?.montantRecupere ?? cmd?.netVendeur ?? cmd?.total ?? cmd?.montantTotal ?? cmd?.montant ?? 0;
+            return Number(val || 0).toLocaleString("fr-FR") + " MGA";
+          };
+
+          const trouverPhoto = (src) => {
+            const cands = [src?.photo, src?.avatar, src?.photoURL, src?.clientPhoto, src?.photoClient]
+              .filter((x) => typeof x === "string" && x.trim().length > 0);
+            return cands[0] || "";
+          };
+
+          const initiales = (nom) => {
+            const p = String(nom || "U").trim().split(/\s+/).filter(Boolean);
+            return ((p[0]?.[0] || "") + (p[1]?.[0] || "")).toUpperCase() || "U";
+          };
+
+          const commandesActives = (Array.isArray(commandes) ? commandes : []).filter((cmd) => !estLivree(cmd));
+
+          const commandesVisibles = commandesActives.filter((cmd) => {
+            if (estAdmin) return true;
+            if (estVendeur) return appartientAuVendeurConnecte(cmd);
+            return appartientAuClientConnecte(cmd);
+          });
+
+          const cmdOuverte = commandesVisibles.find((cmd) => String(cmd.id) === String(dossierSelectionneId)) || null;
+          const cleLecture = (cmdId) => userId + "::" + String(cmdId);
+
+          const ouvrirCommande = (cmd) => {
+            const setLus = new Set(etatCmd.lusParUserCmd);
+            setLus.add(cleLecture(cmd.id));
+            sauvegarder({ ...etatCmd, lusParUserCmd: Array.from(setLus) });
+            setDossierSelectionneId(cmd.id);
+          };
+
+          const handlePreuveChange = (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              const formEl = e.target.form;
+              if (formEl && formEl.dataset) {
+                formEl.dataset.preuveUrl = String(reader.result || "");
+                formEl.dataset.preuveNom = file.name;
+              }
+              setToast({ message: `Preuve sélectionnée : ${file.name}`, type: "succes" });
+            };
+            reader.readAsDataURL(file);
+          };
+
+          const envoyerMessageOuPreuve = (e) => {
+            e.preventDefault();
+            if (!cmdOuverte) return;
+            const idStr = String(cmdOuverte.id);
+            const formEl = e.currentTarget;
+            const texte = String(formEl.elements?.texteMsg?.value || "").trim();
+            const preuveUrl = String(formEl.dataset?.preuveUrl || "");
+            const preuveNom = String(formEl.dataset?.preuveNom || "Preuve de paiement");
+
+            if (!texte && !preuveUrl) {
+              setToast({ message: "Ajoutez une preuve de paiement ou un message.", type: "erreur" });
+              return;
+            }
+
+            const msg = {
+              id: "msg_" + Date.now(),
+              type: preuveUrl ? "preuve_client_admin" : "message_libre",
+              permanent: Boolean(preuveUrl),
+              auteur: utilisateurActif?.nom || (estAdmin ? "Administrateur" : estVendeur ? "Vendeur" : "Client"),
+              roleLabel: preuveUrl ? "Client → Administrateur (Preuve)" : (estAdmin ? "Administrateur" : estVendeur ? "Vendeur" : "Client"),
+              photo: trouverPhoto(utilisateurActif),
+              texte,
+              preuveUrl: preuveUrl || null,
+              preuveNom: preuveUrl ? preuveNom : null,
+              creeAt: Date.now(),
+              heure: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+            };
+
+            const nextPreuves = { ...etatCmd.preuvesParCmd };
+            if (preuveUrl) {
+              nextPreuves[idStr] = { url: preuveUrl, nom: preuveNom, envoyeAt: Date.now() };
+            }
+
+            const msgsActuels = (etatCmd.messagesParCmd[idStr] || []).filter((m) => m.permanent || (Date.now() - Number(m.creeAt)) < DELAI_48H);
+            sauvegarder({
+              ...etatCmd,
+              preuvesParCmd: nextPreuves,
+              messagesParCmd: { ...etatCmd.messagesParCmd, [idStr]: [...msgsActuels, msg] }
+            });
+
+            if (formEl.elements?.texteMsg) formEl.elements.texteMsg.value = "";
+            if (formEl.elements?.fichierPreuve) formEl.elements.fichierPreuve.value = "";
+            if (formEl.dataset) {
+              delete formEl.dataset.preuveUrl;
+              delete formEl.dataset.preuveNom;
+            }
+            setToast({ message: preuveUrl ? "Preuve transmise à l'administrateur." : "Message envoyé (48h).", type: "succes" });
+          };
+
+          const transmettreAuVendeur = (cmd) => {
+            if (!cmd) return;
+            const idStr = String(cmd.id);
+            const msgsActuels = etatCmd.messagesParCmd[idStr] || [];
+            const preuveCmd = etatCmd.preuvesParCmd[idStr] || msgsActuels.find((m) => m.preuveUrl) || null;
+            if (!preuveCmd?.url) {
+              setToast({ message: "La preuve de paiement du client est requise avant transmission.", type: "erreur" });
+              return;
+            }
+            const ficheTransmission = {
+              id: "trans_" + Date.now(),
+              type: "transmission_vendeur",
+              permanent: true,
+              auteur: utilisateurActif?.nom || "Administrateur",
+              roleLabel: "Administrateur → Vendeur",
+              photo: trouverPhoto(utilisateurActif),
+              produits: formaterProduits(cmd),
+              montant: montantRecupere(cmd),
+              adresse: formaterAdresse(cmd),
+              client: formaterClient(cmd),
+              creeAt: Date.now(),
+              heure: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+            };
+            sauvegarder({
+              ...etatCmd,
+              preuvesParCmd: { ...etatCmd.preuvesParCmd, [idStr]: { url: preuveCmd.url, nom: preuveCmd.nom || "Preuve", envoyeAt: Date.now() } },
+              transmisesParCmd: { ...etatCmd.transmisesParCmd, [idStr]: true },
+              messagesParCmd: { ...etatCmd.messagesParCmd, [idStr]: [...msgsActuels, ficheTransmission] }
+            });
+            setToast({ message: `Détails commande #${idStr} et client transmis au vendeur (sans preuve de paiement).`, type: "succes" });
+          };
+
+          const cliquerStatutVendeur = (cmd, nouveauStatut) => {
+            if (!cmd) return;
+            const idStr = String(cmd.id);
+            const estStatutLivre = String(nouveauStatut).toLowerCase() === "livrée" || String(nouveauStatut).toLowerCase() === "livré";
+
+            if (typeof setCommandes === "function") {
+              setCommandes((prev) =>
+                Array.isArray(prev)
+                  ? prev.map((item) => (String(item.id) === idStr ? { ...item, statut: nouveauStatut, status: nouveauStatut } : item))
+                  : prev
+              );
+            }
+
+            const msgRelais = {
+              id: "relais_" + Date.now(),
+              auteur: utilisateurActif?.nom || "Vendeur",
+              roleLabel: "Vendeur → Admin → Client",
+              photo: trouverPhoto(utilisateurActif),
+              texte: `Statut "${nouveauStatut}" transmis au client par l'intermédiaire de l'administrateur.`,
+              creeAt: Date.now(),
+              heure: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+            };
+
+            const nextMsgs = { ...etatCmd.messagesParCmd };
+            const nextTransmises = { ...etatCmd.transmisesParCmd };
+            const nextPreuves = { ...etatCmd.preuvesParCmd };
+
+            if (estStatutLivre) {
+              delete nextMsgs[idStr];
+              delete nextTransmises[idStr];
+              delete nextPreuves[idStr];
+            } else {
+              nextMsgs[idStr] = [...(nextMsgs[idStr] || []), msgRelais];
+            }
+
+            sauvegarder({
+              ...etatCmd,
+              messagesParCmd: nextMsgs,
+              transmisesParCmd: nextTransmises,
+              preuvesParCmd: nextPreuves
+            });
+
+            if (estStatutLivre) setDossierSelectionneId(null);
+            setToast({ message: `Statut "${nouveauStatut}" transmis au client via l'admin.`, type: "succes" });
+          };
+
+          const nonLusCount = commandesVisibles.filter((cmd) => !etatCmd.lusParUserCmd.includes(cleLecture(cmd.id))).length;
+
+          return (
+            <div
+              style={{ backgroundColor: "#f8fafc" }}
+              className="fixed inset-0 z-[9999] w-screen h-screen text-[#0f172a] flex flex-col overflow-hidden"
+            >
+              <div style={{ backgroundColor: "#ffffff" }} className="px-3 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (cmdOuverte) setDossierSelectionneId(null);
+                      else setVue("accueil");
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold hover:border-[#ef233c] transition shrink-0"
+                  >
+                    &lt; {cmdOuverte ? "Commandes" : "Retour"}
+                  </button>
+                  <div className="min-w-0">
+                    <h1 className="text-base sm:text-lg font-extrabold flex items-center gap-2 truncate">
+                      <span className="truncate">{cmdOuverte ? `Commande #${cmdOuverte.id}` : "Mes Commandes"}</span>
+                      {!cmdOuverte && nonLusCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#ef233c] text-white text-[11px] font-extrabold shrink-0">
+                          {nonLusCount}
+                        </span>
+                      )}
+                    </h1>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {cmdOuverte
+                        ? "Discussion privée de votre commande • Messages supprimés après 48h"
+                        : "Vos notifications et discussions uniquement • Retirée une fois livrée"}
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold shrink-0">
+                  {estAdmin ? "Admin" : estVendeur ? "Vendeur" : "Client"}
+                </span>
+              </div>
+
+              {!cmdOuverte ? (
+                <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
+                  <div className="max-w-4xl mx-auto w-full space-y-2.5 pb-6">
+                    {commandesVisibles.length === 0 ? (
+                      <div style={{ backgroundColor: "#ffffff" }} className="rounded-3xl p-10 text-center border border-slate-200 text-slate-500 text-sm">
+                        {estVendeur
+                          ? "Aucune commande ne vous a encore été transmise par l'administrateur."
+                          : estAdmin
+                            ? "Aucune commande active pour le moment."
+                            : "Vous n'avez aucune commande active pour le moment."}
+                      </div>
+                    ) : (
+                      commandesVisibles.map((cmd) => {
+                        const idStr = String(cmd.id);
+                        const photoCli = trouverPhoto(cmd);
+                        const nomCli = cmd?.clientNom || cmd?.nomClient || cmd?.acheteurNom || "Client";
+                        const nonLu = !etatCmd.lusParUserCmd.includes(cleLecture(cmd.id));
+                        const estTransmise = Boolean(etatCmd.transmisesParCmd[idStr]);
+                        return (
+                          <div
+                            key={cmd.id}
+                            onClick={() => ouvrirCommande(cmd)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                ouvrirCommande(cmd);
+                              }
+                            }}
+                            style={{ backgroundColor: "#ffffff" }}
+                            className="p-3.5 rounded-2xl border border-slate-200 hover:border-[#ef233c] transition cursor-pointer flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="relative w-12 h-12 rounded-full shrink-0 bg-[#ef233c]/15 border border-slate-200 flex items-center justify-center overflow-hidden font-extrabold text-sm text-[#ef233c]">
+                                {photoCli ? <img src={photoCli} alt={nomCli} className="w-full h-full object-cover" /> : initiales(nomCli)}
+                                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <p className={"text-sm truncate " + (nonLu ? "font-extrabold" : "font-semibold")}>
+                                    Commande #{cmd.id}
+                                  </p>
+                                  <span className="px-2 py-0.5 rounded-full bg-[#ef233c]/15 text-[#ef233c] text-[10px] font-bold shrink-0">
+                                    {cmd.statut || cmd.status || "En cours"}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-500 truncate mt-0.5">
+                                  {nomCli} • {montantRecupere(cmd)}
+                                  {estAdmin ? (estTransmise ? " • Transmise au vendeur" : " • En attente transmission") : ""}
+                                </p>
+                              </div>
+                            </div>
+                            {nonLu && (
+                              <span className="w-5 h-5 rounded-full bg-[#ef233c] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                                1
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              ) : (() => {
+                const idStr = String(cmdOuverte.id);
+                const msgsCmd = etatCmd.messagesParCmd[idStr] || [];
+                const preuveDansMsg = msgsCmd.find((m) => m.preuveUrl)?.preuveUrl || "";
+                const preuveUrl = etatCmd.preuvesParCmd[idStr]?.url || preuveDansMsg || "";
+                const estTransmise = Boolean(etatCmd.transmisesParCmd[idStr]);
+                const photoCli = trouverPhoto(cmdOuverte);
+                const nomCli = cmdOuverte?.clientNom || cmdOuverte?.nomClient || cmdOuverte?.acheteurNom || "Client";
+
+                return (
+                  <div className="flex-1 flex flex-col overflow-hidden max-w-4xl w-full mx-auto">
+                    <div style={{ backgroundColor: "#ffffff" }} className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-10 h-10 rounded-full shrink-0 bg-[#ef233c]/15 flex items-center justify-center overflow-hidden font-extrabold text-xs text-[#ef233c]">
+                          {photoCli ? <img src={photoCli} alt={nomCli} className="w-full h-full object-cover" /> : initiales(nomCli)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold truncate">Commande #{cmdOuverte.id}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{cmdOuverte.statut || cmdOuverte.status || "En cours"}</p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold text-emerald-600 shrink-0">{montantRecupere(cmdOuverte)}</span>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                      <div style={{ backgroundColor: "#ffffff" }} className="p-3.5 rounded-2xl border border-slate-200 text-xs space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-[#ef233c]">
+                          <span>DÉTAILS COMMANDE &amp; CLIENT</span>
+                          <span>#{cmdOuverte.id}</span>
+                        </div>
+                        <p><span className="text-slate-500">Produits :</span> <span className="font-semibold">{formaterProduits(cmdOuverte)}</span></p>
+                        <p><span className="text-slate-500">Argent récupéré :</span> <span className="font-extrabold text-emerald-600">{montantRecupere(cmdOuverte)}</span></p>
+                        <p><span className="text-slate-500">Adresse de livraison :</span> <span className="font-semibold">{formaterAdresse(cmdOuverte)}</span></p>
+                        <p><span className="text-slate-500">Détails du client :</span> <span className="font-semibold">{formaterClient(cmdOuverte)}</span></p>
+                      </div>
+
+                      {!estVendeur && preuveUrl && (
+                        <div style={{ backgroundColor: "#ffffff" }} className="p-3 rounded-2xl border border-slate-200 space-y-2">
+                          <p className="text-[11px] font-bold text-slate-500">Preuve de paiement (Client → Administrateur) :</p>
+                          <img
+                            src={preuveUrl}
+                            alt="Preuve de paiement"
+                            className="max-h-44 rounded-xl border border-slate-200 object-contain"
+                          />
+                        </div>
+                      )}
+
+                      {preuveUrl && estAdmin && (
+                        <div className="p-3 rounded-2xl bg-[#ef233c]/10 border border-[#ef233c]/30 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#ef233c]">
+                            {estTransmise ? "Déjà transmise au vendeur" : "Preuve reçue : transmettre uniquement commande et client"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => transmettreAuVendeur(cmdOuverte)}
+                            className="px-3.5 py-2 rounded-xl bg-[#ef233c] hover:bg-[#d90429] text-white text-xs font-extrabold transition"
+                          >
+                            Transmettre la commande au vendeur
+                          </button>
+                        </div>
+                      )}
+
+                      {estVendeur && estTransmise && (
+                        <div style={{ backgroundColor: "#ffffff" }} className="p-3 rounded-2xl border border-slate-200 space-y-2">
+                          <p className="text-[11px] font-bold text-slate-500">
+                            Statut vendeur (chaque clic est transmis au client via l&apos;administrateur) :
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {STATUTS_VENDEUR.map((stLabel) => {
+                              const estActuel = String(cmdOuverte.statut || cmdOuverte.status || "").toLowerCase() === stLabel.toLowerCase();
+                              return (
+                                <button
+                                  key={stLabel}
+                                  type="button"
+                                  onClick={() => cliquerStatutVendeur(cmdOuverte, stLabel)}
+                                  className={"px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition " + (estActuel ? "bg-[#ef233c] text-white border-[#ef233c]" : "bg-slate-100 text-slate-900 border-slate-200 hover:border-[#ef233c]")}
+                                >
+                                  {stLabel}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {msgsCmd
+                        .filter((m) => !(estVendeur && m.type === "preuve_client_admin"))
+                        .map((m) => (
+                          <div key={m.id} className="flex items-start gap-2.5 text-xs">
+                            <div className="w-8 h-8 rounded-full shrink-0 bg-[#ef233c]/15 flex items-center justify-center overflow-hidden font-bold text-[11px] text-[#ef233c]">
+                              {m.photo ? <img src={m.photo} alt={m.auteur} className="w-full h-full object-cover" /> : initiales(m.auteur)}
+                            </div>
+                            <div style={{ backgroundColor: "#ffffff" }} className="flex-1 rounded-2xl p-3 border border-slate-200 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-500">
+                                <span>{m.roleLabel} • {m.auteur}</span>
+                                <span>{m.heure}</span>
+                              </div>
+                              {m.type === "transmission_vendeur" ? (
+                                <div className="space-y-1 text-[11px]">
+                                  <p className="font-extrabold text-[#ef233c]">Commande et client transmis au vendeur :</p>
+                                  <p><span className="text-slate-500">Produits :</span> {m.produits}</p>
+                                  <p><span className="text-slate-500">Argent récupéré :</span> {m.montant}</p>
+                                  <p><span className="text-slate-500">Adresse livraison :</span> {m.adresse}</p>
+                                  <p><span className="text-slate-500">Détails client :</span> {m.client}</p>
+                                </div>
+                              ) : (
+                                m.texte && <p className="leading-relaxed break-words">{m.texte}</p>
+                              )}
+                              {!estVendeur && m.preuveUrl && (
+                                <img
+                                  src={m.preuveUrl}
+                                  alt={m.preuveNom || "Preuve de paiement"}
+                                  className="max-h-36 rounded-xl border border-slate-200 object-contain"
+                                />
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+
+                    <form onSubmit={envoyerMessageOuPreuve} style={{ backgroundColor: "#ffffff" }} className="p-3 border-t border-slate-200 space-y-2 shrink-0">
+                      <div className="flex items-center justify-between gap-2">
+                        {!estVendeur ? (
+                          <label className="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold cursor-pointer hover:border-[#ef233c] transition">
+                            Preuve de paiement (image)
+                            <input
+                              type="file"
+                              name="fichierPreuve"
+                              accept="image/*"
+                              onChange={handlePreuveChange}
+                              className="hidden"
+                            />
+                          </label>
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-500">Détails commande &amp; client uniquement</span>
+                        )}
+                        <span className="text-[10px] text-slate-500">Messages supprimés après 48h</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          name="texteMsg"
+                          placeholder="Écrire un message..."
+                          className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs focus:outline-none focus:border-[#ef233c]"
+                        />
+                        <button
+                          type="submit"
+                          className="px-4 py-2.5 rounded-xl bg-[#ef233c] hover:bg-[#d90429] text-white text-xs font-extrabold transition shrink-0"
+                        >
+                          Envoyer
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                );
+              })()}
+            </div>
+          );
+        })()}
+
         {vue === 'panier' && (
           <div className="max-w-4xl mx-auto w-full px-3 sm:px-4 py-5 sm:py-8">
     <div className="flex items-center justify-between gap-3 mb-6">
@@ -3506,38 +4088,203 @@ function App() {
                 Votre panier est vide.
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 space-y-3">
-                  {panier.map((item) => {
-                    const prod = produits.find((p) => String(p.id) === String(item.produitId));
-                    if (!prod) return null;
-                    const prixFinal = (prod?.promo ?? 0) > 0 ? Math.round(prod.prix * (1 - prod.promo / 100)) : prod.prix;
+              <div className="space-y-4 pb-24">
+                  {(() => {
+                    const lignesValides = panier
+                      .map((item) => {
+                        const prod = produits.find((p) => String(p.id) === String(item.produitId));
+                        if (!prod) return null;
+                        const prixFinal = (prod?.promo ?? 0) > 0 ? Math.round(prod.prix * (1 - prod.promo / 100)) : prod.prix;
+                        const estCoche = item.selected !== false;
+                        return { item, prod, prixFinal, estCoche };
+                      })
+                      .filter(Boolean);
+
+                    const groupesMap = new Map();
+                    for (const entry of lignesValides) {
+                      const shopId = String(entry.prod.boutiqueId || entry.item.boutiqueId || "default");
+                      const shopObj = boutiques.find((b) => String(b.id) === shopId);
+                      const shopNom = shopObj?.nom || entry.prod.boutiqueNom || "Boutique Sera401";
+                      if (!groupesMap.has(shopId)) {
+                        groupesMap.set(shopId, { shopId, shopNom, entries: [] });
+                      }
+                      groupesMap.get(shopId).entries.push(entry);
+                    }
+                    const groupes = Array.from(groupesMap.values());
+
+                    const coches = lignesValides.filter((e) => e.estCoche);
+                    const totalSelection = coches.reduce((acc, e) => acc + e.prixFinal * (Number(e.item.quantite) || 1), 0);
+                    const nbArticlesSelection = coches.reduce((acc, e) => acc + (Number(e.item.quantite) || 1), 0);
+
+                    const toggleItem = (produitId) => {
+                      setPanier((prev) =>
+                        prev.map((i) =>
+                          String(i.produitId) === String(produitId)
+                            ? { ...i, selected: i.selected === false ? true : false }
+                            : i
+                        )
+                      );
+                    };
+
+                    const toggleShop = (entries) => {
+                      const ids = new Set(entries.map((e) => String(e.item.produitId)));
+                      const tousCoches = entries.every((e) => e.estCoche);
+                      setPanier((prev) =>
+                        prev.map((i) =>
+                          ids.has(String(i.produitId)) ? { ...i, selected: !tousCoches } : i
+                        )
+                      );
+                    };
+
+                    const allerCheckout = () => {
+                      if (coches.length > 0) {
+                        const idsCoches = new Set(coches.map((e) => String(e.item.produitId)));
+                        try {
+                          sessionStorage.setItem("sera401_selected_cart_ids", JSON.stringify(Array.from(idsCoches)));
+                        } catch {}
+                      }
+                      setVue("checkout");
+                    };
+
                     return (
-                      <div key={item.produitId} className="bg-[var(--bg-card)] p-4 rounded-2xl border border-[var(--border-light)] flex justify-between items-center">
-                        <div>
-                          <p className="font-bold text-sm">{prod.nom}</p>
-                          <p className="text-xs font-extrabold text-[var(--price-purple)]">{formatMGA(prixFinal)}</p>
+                      <>
+                        <div className="space-y-3">
+                          {groupes.map((grp) => {
+                            const tousCochesShop = grp.entries.every((e) => e.estCoche);
+                            return (
+                              <div
+                                key={grp.shopId}
+                                className="bg-[var(--bg-card)] rounded-2xl border border-[var(--border-light)] overflow-hidden"
+                              >
+                                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[var(--border-light)] bg-[var(--bg-surface)]/50">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleShop(grp.entries)}
+                                      aria-label={"Sélectionner " + grp.shopNom}
+                                      className={"w-5 h-5 rounded-full border flex items-center justify-center shrink-0 text-[11px] font-bold transition " + (tousCochesShop ? "bg-[#ef233c] border-[#ef233c] text-white" : "border-[var(--text-muted)] text-transparent")}
+                                    >
+                                      ✓
+                                    </button>
+                                    <Store className="w-4 h-4 text-[#ef233c] shrink-0" />
+                                    <span className="font-bold text-xs sm:text-sm truncate">{grp.shopNom}</span>
+                                  </div>
+                                  {grp.shopId !== "default" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+    const firstProd = grp.entries?.[0]?.prod;
+    if (firstProd?.id !== undefined) setProduitSelectionneId(firstProd.id);
+    setVue("produit");
+  }}
+                                      className="text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] shrink-0"
+                                    >
+                                      Voir &gt;
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="divide-y divide-[var(--border-light)]">
+                                  {grp.entries.map(({ item, prod, prixFinal, estCoche }) => {
+                                    const imgSrc = prod.image || (Array.isArray(prod.images) && prod.images[0]) || "";
+                                    return (
+                                      <div key={item.produitId} className="p-3.5 flex items-center gap-3">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleItem(item.produitId)}
+                                          aria-label={"Sélectionner " + prod.nom}
+                                          className={"w-5 h-5 rounded-full border flex items-center justify-center shrink-0 text-[11px] font-bold transition " + (estCoche ? "bg-[#ef233c] border-[#ef233c] text-white" : "border-[var(--text-muted)] text-transparent")}
+                                        >
+                                          ✓
+                                        </button>
+
+                                        <div onClick={() => { setProduitSelectionneId(prod.id); setVue("produit"); }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setProduitSelectionneId(prod.id); setVue("produit"); } }} className="w-20 h-20 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-light)] overflow-hidden shrink-0 flex items-center justify-center cursor-pointer">
+                                          {imgSrc ? (
+                                            <img src={imgSrc} alt={prod.nom} className="w-full h-full object-cover" />
+                                          ) : (
+                                            <Package className="w-6 h-6 text-[var(--text-muted)]" />
+                                          )}
+                                        </div>
+
+                                        <div className="flex-1 min-w-0 space-y-1.5">
+                                          <div className="flex items-start justify-between gap-2">
+                                            <p onClick={() => { setProduitSelectionneId(prod.id); setVue("produit"); }} className="font-bold text-sm leading-snug line-clamp-2 cursor-pointer hover:text-[#ef233c] transition">{prod.nom}</p>
+                                            <button
+                                              type="button"
+                                              onClick={() => setPanier((prev) => prev.filter((i) => i.produitId !== prod.id))}
+                                              className="p-1 text-[var(--text-muted)] hover:text-[#ef233c] shrink-0"
+                                              title="Supprimer"
+                                            >
+                                              <Trash2 className="w-4 h-4" />
+                                            </button>
+                                          </div>
+
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-light)] text-[11px] text-[var(--text-muted)] font-semibold">
+                                              {prod.categorie || "Article"} • ×{item.quantite}
+                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                              <button
+                                                type="button"
+                                                onClick={() => setPanier((prev) => prev.map((i) => i.produitId === prod.id ? { ...i, quantite: Math.max(1, i.quantite - 1) } : i))}
+                                                className="w-6 h-6 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-light)] font-bold text-xs"
+                                              >
+                                                -
+                                              </button>
+                                              <span className="text-xs font-bold min-w-[16px] text-center">{item.quantite}</span>
+                                              <button
+                                                type="button"
+                                                onClick={() => setPanier((prev) => prev.map((i) => i.produitId === prod.id ? { ...i, quantite: Math.min(prod.stock || 99, i.quantite + 1) } : i))}
+                                                className="w-6 h-6 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-light)] font-bold text-xs"
+                                              >
+                                                +
+                                              </button>
+                                            </div>
+                                          </div>
+
+                                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                                            <span className="text-[11px] text-emerald-500 font-semibold">
+                                              {(prod?.promo ?? 0) > 0 ? "-" + prod.promo + "% promo" : "Disponible"}
+                                            </span>
+                                            <span className="text-sm font-extrabold text-[#ef233c]">
+                                              {formatMGA(prixFinal * (Number(item.quantite) || 1))}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-0.5">
-                          <button onClick={() => setPanier((prev) => prev.map((i) => i.produitId === prod.id ? { ...i, quantite: Math.max(1, i.quantite - 1) } : i))} className="w-7 h-7 rounded bg-[var(--bg-surface)] border border-[var(--border-light)] font-bold">-</button>
-                          <span className="text-xs font-bold">{item.quantite}</span>
-                          <button onClick={() => setPanier((prev) => prev.map((i) => i.produitId === prod.id ? { ...i, quantite: Math.min(prod.stock, i.quantite + 1) } : i))} className="w-7 h-7 rounded bg-[var(--bg-surface)] border border-[var(--border-light)] font-bold">+</button>
-                          <button onClick={() => setPanier((prev) => prev.filter((i) => i.produitId !== prod.id))} className="p-2 text-[#ef233c]"><Trash2 className="w-4 h-4" /></button>
+
+                        <div className="fixed bottom-14 left-0 right-0 z-30 bg-[var(--bg-card)]/95 backdrop-blur border-t border-[var(--border-light)] px-3 py-2.5 flex items-center justify-between gap-3">
+                          <div className="text-xs font-semibold text-[var(--text-muted)] shrink-0">
+                            {nbArticlesSelection} sélectionné{nbArticlesSelection > 1 ? "s" : ""}
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <div className="text-right">
+                              <span className="text-[11px] text-[var(--text-muted)] block leading-none">Total</span>
+                              <span className="text-sm font-extrabold text-[#ef233c]">
+                                {formatMGA(coches.length === lignesValides.length ? totalPanier : totalSelection)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={coches.length === 0}
+                              onClick={allerCheckout}
+                              className="px-4 py-2.5 rounded-xl bg-[#ef233c] hover:bg-[#c8162c] disabled:opacity-40 text-white font-bold text-xs sm:text-sm shrink-0"
+                            >
+                              Passer la commande
+                            </button>
+                          </div>
                         </div>
-                      </div>
+                      </>
                     );
-                  })}
+                  })()}
                 </div>
-                <div className="bg-[var(--bg-card)] p-6 rounded-3xl border border-[var(--border-light)] h-fit space-y-4">
-                  <div className="flex justify-between font-bold">
-                    <span>Total</span>
-                    <span className="text-[var(--price-purple)]">{formatMGA(totalPanier)}</span>
-                  </div>
-                  <button onClick={() => setVue('checkout')} className="w-full py-3 rounded-xl bg-[#ef233c] hover:bg-[#c8162c] text-white font-bold text-sm">
-                    Passer la commande
-                  </button>
-                </div>
-              </div>
             )}
           </div>
         )}
