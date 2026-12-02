@@ -1,3 +1,7 @@
+const _formatMGA = (montant) => (typeof formatMGA === "function" ? formatMGA(montant) : new Intl.NumberFormat("fr-MG", { maximumFractionDigits: 0 }).format(Number(montant) || 0) + " MGA");
+
+
+
 import { supabase } from './supabaseClient';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
@@ -297,7 +301,7 @@ const BlocDevenirVendeurClient = ({
         <div>
           <label className="block font-bold mb-1">Ville *</label>
           <select value={formDemandeVendeur?.ville || ""} onChange={(e) => setFormDemandeVendeur((p) => ({ ...p, ville: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white">
-            {(VILLES_MADAGASCAR || []).map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+            {(VILLES_MADAGASCAR || []).map((v) => <option key={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} value={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}>{typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}</option>)}
           </select>
         </div>
         <div>
@@ -388,7 +392,7 @@ const VueEspaceClient = ({
   VILLES_MADAGASCAR,
   CATEGORIES,
   supabase
-, setUtilisateurActif: setUserActifProp}) => { const setUtilisateurActif = typeof setUserActifProp === "function" ? setUserActifProp : (u) => { try { const prev = JSON.parse(localStorage.getItem("sera401mg_currentUser") || "null"); const next = typeof u === "function" ? u(prev) : u; localStorage.setItem("sera401mg_currentUser", JSON.stringify(next)); } catch {} };
+, setUtilisateurActif: setUserActifProp}) => {
   const [profilForm, setProfilForm] = useState({
     nom: utilisateurActif?.nom || '', telephone: utilisateurActif?.telephone || '',
     telephoneOrange: utilisateurActif?.telephoneOrange || '',
@@ -414,12 +418,10 @@ const VueEspaceClient = ({
             {(utilisateurActif.nom || "C").charAt(0).toUpperCase()}
           </div>
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#ef233c] block">{ongletClient === 'profil' ? 'Profil' : 'Espace Client'}</span>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg sm:text-xl font-extrabold text-[var(--text-main)]">{utilisateurActif.nom}</h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--brand-soft)] text-[#ef233c]">{ongletClient === 'profil' ? 'Profil' : 'Espace Client'}</span>
-            </div>
             </div>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">{utilisateurActif.ville} • {utilisateurActif.quartier}</p>
           </div>
@@ -445,10 +447,10 @@ const VueEspaceClient = ({
             <div key={cmd.id} className="bg-white rounded-2xl p-5 border border-gray-100 space-y-2">
               <div className="flex justify-between">
                 <span className="font-bold text-sm">#{cmd.id.slice(-6)} • {cmd.date}</span>
-                <span className="px-3 py-1 rounded-full bg-[var(--brand-soft)] text-[#ef233c] text-xs font-bold">{cmd.statut}</span>
+                <span className="px-3 py-1 rounded-full bg-[var(--brand-soft)] text-[#ef233c] text-xs font-bold">{safeTxt(cmd.statut)}</span>
               </div>
-              <p className="text-xs text-gray-500">{cmd.typeLivraison} : {cmd.ville}, {cmd.quartier} ({cmd.transporteur})</p>
-              <p className="text-sm font-extrabold text-[#ef233c]">{formatMGA(cmd.total)}</p>
+              <p className="text-xs text-gray-500">{safeTxt(cmd.typeLivraison)} : {safeTxt(cmd.ville)}, {safeTxt(cmd.quartier)} ({safeTxt(cmd.transporteur)})</p>
+              <p className="text-sm font-extrabold text-[#ef233c]">{_formatMGA(cmd.total)}</p>
               {cmd.lienUssdOrange && (
                 <div className="pt-2">
                   <a
@@ -474,8 +476,8 @@ const VueEspaceClient = ({
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-gray-100 space-y-2 text-xs">
           {mesCommandes.map((c) => (
             <div key={c.id} className="flex justify-between py-2 border-b">
-              <span>#{c.id.slice(-6)} — {c.methodePaiement} ({c.modePaiement})</span>
-              <span className="font-bold text-[#ef233c]">{formatMGA(c.total)}</span>
+              <span>#{c.id.slice(-6)} — {safeTxt(c.methodePaiement)} ({safeTxt(c.modePaiement)})</span>
+              <span className="font-bold text-[#ef233c]">{_formatMGA(c.total)}</span>
             </div>
           ))}
         </div>
@@ -485,8 +487,8 @@ const VueEspaceClient = ({
         <div className="space-y-2">
           {mesNotifications.map((n) => (
             <div key={n.id} className="bg-white p-4 rounded-2xl border border-gray-100 text-xs">
-              <p className="font-bold">{n.titre}</p>
-              <p className="text-gray-600">{n.message}</p>
+              <p className="font-bold">{safeTxt(n.titre)}</p>
+              <p className="text-gray-600">{safeTxt(n.message)}</p>
             </div>
           ))}
         </div>
@@ -512,7 +514,7 @@ const VueEspaceClient = ({
           <input required type="text" value={profilForm.nom} onChange={(e) => setProfilForm({ ...profilForm, nom: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
 
           <select value={profilForm.ville || "Mahajanga"} onChange={(e) => setProfilForm({ ...profilForm, ville: e.target.value || "Mahajanga" })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
-            {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+            {VILLES_MADAGASCAR.map((v) => <option key={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} value={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}>{typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}</option>)}
           </select>
           <input required type="text" value={profilForm.quartier} onChange={(e) => setProfilForm({ ...profilForm, quartier: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm" />
           {utilisateurActif?.email?.toLowerCase() === "loic90880@gmail.com" && (
@@ -534,18 +536,18 @@ const VueEspaceClient = ({
       )}
 
       {ongletClient === 'devenir_vendeur' && utilisateurActif?.role === 'client' && <BlocDevenirVendeurClient
-    utilisateurActif={utilisateurActif}
-    demandesVendeur={demandesVendeur}
-    setDemandesVendeur={setDemandesVendeur}
-    formDemandeVendeur={formDemandeVendeur}
-    setFormDemandeVendeur={setFormDemandeVendeur}
-    uploadCinEtat={uploadCinEtat}
-    setUploadCinEtat={setUploadCinEtat}
-    notifierToast={notifierToast}
-    VILLES_MADAGASCAR={VILLES_MADAGASCAR}
-    CATEGORIES={CATEGORIES}
-    supabase={supabase}
-  />}
+      utilisateurActif={utilisateurActif}
+      demandesVendeur={demandesVendeur}
+      setDemandesVendeur={setDemandesVendeur}
+      formDemandeVendeur={formDemandeVendeur}
+      setFormDemandeVendeur={setFormDemandeVendeur}
+      uploadCinEtat={uploadCinEtat}
+      setUploadCinEtat={setUploadCinEtat}
+      notifierToast={notifierToast}
+      VILLES_MADAGASCAR={VILLES_MADAGASCAR}
+      CATEGORIES={CATEGORIES}
+      supabase={supabase}
+    />}
     </div>
   );
 };
@@ -596,6 +598,19 @@ const envoyerNotificationApp = async (titre, body = "") => {
   }
 };
 
+const safeTxt = (v, fb = "") => {
+  if (v == null || typeof v === "boolean") return fb;
+  if (typeof v === "string" || typeof v === "number") return String(v);
+  if (Array.isArray(v)) return v.map((x) => safeTxt(x, "")).filter(Boolean).join(", ") || fb;
+  if (typeof v === "object") {
+    if ("recto" in v || "verso" in v) {
+      const p = [v.recto && "Recto", v.verso && "Verso"].filter(Boolean);
+      return p.length ? "CIN (" + p.join(" / ") + ")" : fb;
+    }
+    return safeTxt(v.nom || v.titre || v.label || v.message || v.texte || v.url || "", fb);
+  }
+  return fb;
+};
 function App() {
   const [utilisateurs, setUtilisateurs] = useState(() => chargerStorage('users', []));
   useEffect(() => {
@@ -649,6 +664,25 @@ function App() {
       }
     });
     const [dossierSelectionneId, setDossierSelectionneId] = useState(null);
+  const [notifsDb, setNotifsDb] = useState([]);
+  useEffect(() => {
+    if (vue !== "notifications" || !supabase) return;
+    let actif = true;
+    (async () => {
+      try {
+        const nowIso = new Date().toISOString();
+        const { data, error } = await supabase
+          .from("notifications")
+          .select("*")
+          .or(`permanent.eq.true,expire_at.gt.${nowIso}`)
+          .order("cree_at", { ascending: true });
+        if (actif && !error && Array.isArray(data)) {
+          setNotifsDb(data);
+        }
+      } catch {}
+    })();
+    return () => { actif = false; };
+  }, [vue, dossierSelectionneId]);
     const [formDemandeVendeur, setFormDemandeVendeur] = useState({
       nomComplet: "",
       numeroCin: "",
@@ -671,6 +705,8 @@ function App() {
   const [menuOutilsOuvert, setMenuOutilsOuvert] = useState(false);
   const [menuCompteOuvert, setMenuCompteOuvert] = useState(false);
   const [rechercheOuverte, setRechercheOuverte] = useState(false);
+  const [envoiEnCours, setEnvoiEnCours] = useState(false);
+  const [apercuPreuveLocal, setApercuPreuveLocal] = useState("");
 
   useEffect(() => {
     try {
@@ -1059,11 +1095,11 @@ function App() {
 
           <div className="flex items-baseline gap-1.5 flex-wrap mb-3">
             <span className="text-xs sm:text-sm font-extrabold text-[var(--price-purple)]">
-              {formatMGA(prixFinal)}
+              {_formatMGA(prixFinal)}
             </span>
             {produit.promo > 0 && (
               <span className="text-[10px] text-[var(--text-muted)] line-through">
-                {formatMGA(produit.prix)}
+                {_formatMGA(produit.prix)}
               </span>
             )}
           </div>
@@ -1100,7 +1136,7 @@ function App() {
           notifierToast('Cet email est déjà utilisé.', 'erreur');
           return;
         }
-        const nouvelUtilisateur = { id: 'usr_' + Date.now(), ...form, role: 'client', role: 'client', creeLe: new Date().toLocaleDateString('fr-FR') };
+        const nouvelUtilisateur = { id: 'usr_' + Date.now(), ...form, role: 'client', creeLe: new Date().toLocaleDateString('fr-FR') };
         setUtilisateurs((prev) => [...prev, nouvelUtilisateur]);
         setUtilisateurActif(nouvelUtilisateur);
         ajouterNotification(nouvelUtilisateur.id, `Bienvenue sur ${BRAND}`, 'Votre compte est prêt.');
@@ -1139,7 +1175,7 @@ function App() {
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Ville</label>
                   <select value={form.ville} onChange={(e) => setForm({ ...form, ville: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
-                    {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+                    {VILLES_MADAGASCAR.map((v) => <option key={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} value={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}>{typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}</option>)}
                   </select>
                 </div>
               </div>
@@ -1263,7 +1299,7 @@ function App() {
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Ville *</label>
                 <select value={formBoutique.ville} onChange={(e) => setFormBoutique({ ...formBoutique, ville: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
-                  {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+                  {VILLES_MADAGASCAR.map((v) => <option key={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} value={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}>{typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}</option>)}
                 </select>
               </div>
               <div>
@@ -1382,7 +1418,7 @@ function App() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-[var(--bg-surface)] p-5 rounded-2xl border border-[var(--border-light)] shadow-sm">
               <span className="text-xs font-semibold text-[var(--text-muted)]">Revenus confirmés</span>
-              <p className="text-xl sm:text-2xl font-extrabold text-[#ef233c] mt-1.5">{formatMGA(revenuTotal)}</p>
+              <p className="text-xl sm:text-2xl font-extrabold text-[#ef233c] mt-1.5">{_formatMGA(revenuTotal)}</p>
             </div>
             <div className="bg-[var(--bg-surface)] p-5 rounded-2xl border border-[var(--border-light)] shadow-sm">
               <span className="text-xs font-semibold text-[var(--text-muted)]">Commandes</span>
@@ -1414,7 +1450,7 @@ function App() {
                 {mesProduits.map((p) => (
                   <tr key={p.id}>
                     <td className="p-4 font-semibold">{p.nom}</td>
-                    <td className="p-4 font-bold text-[#ef233c]">{formatMGA(p.prix)} {p.promo > 0 && `(-${p.promo}%)`}</td>
+                    <td className="p-4 font-bold text-[#ef233c]">{_formatMGA(p.prix)} {p.promo > 0 && `(-${p.promo}%)`}</td>
                     <td className="p-4">{p.stock}</td>
                     <td className="p-4 text-right space-x-2">
                       <button onClick={() => { setFormProduit({ ...p, couleurHexDraft: p.couleurHexDraft || "#ef233c", couleurNomDraft: p.couleurNomDraft || "", taillesTexte: Array.isArray(p.tailles) ? p.tailles.join(", ") : (p.taillesTexte || ""), poids: p.poids || "", matiere: p.matiere || "", etatProduit: p.etatProduit || "", garantieOrigine: p.garantieOrigine || "", couleurs: Array.isArray(p.couleurs) ? p.couleurs : [] }); setOngletVendeur('publier'); }} className="p-2 rounded-lg bg-blue-50 text-blue-600"><Edit3 className="w-4 h-4" /></button>
@@ -1445,7 +1481,7 @@ function App() {
                 <div>
                   <label className="block text-xs font-semibold mb-1">Ville *</label>
                   <select value={formProduit.ville} onChange={(e) => setFormProduit({ ...formProduit, ville: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white">
-                    {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+                    {VILLES_MADAGASCAR.map((v) => <option key={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} value={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}>{typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}</option>)}
                   </select>
                 </div>
               </div>
@@ -1631,11 +1667,11 @@ function App() {
                 <div className="flex flex-wrap justify-between gap-2">
                   <div>
                     <p className="font-bold text-sm">#{cmd.id.slice(-6)} — {cmd.clientNom} ({cmd.clientTelephone})</p>
-                    <p className="text-xs text-gray-500">{cmd.typeLivraison} : {cmd.ville}, {cmd.quartier} ({cmd.transporteur})</p>
+                    <p className="text-xs text-gray-500">{safeTxt(cmd.typeLivraison)} : {safeTxt(cmd.ville)}, {safeTxt(cmd.quartier)} ({safeTxt(cmd.transporteur)})</p>
                   </div>
                   <div className="text-right">
-                    <span className="px-3 py-1 rounded-full bg-orange-100 text-orange-800 text-xs font-bold">{cmd.statut}</span>
-                    <p className="text-sm font-extrabold text-[#ef233c] mt-1">{formatMGA(cmd.total)}</p>
+                    <span className="px-3 py-1 rounded-full bg-orange-100 text-orange-800 text-xs font-bold">{safeTxt(cmd.statut)}</span>
+                    <p className="text-sm font-extrabold text-[#ef233c] mt-1">{_formatMGA(cmd.total)}</p>
                   </div>
                 </div>
                 <div className="bg-gray-50 p-3 rounded-xl text-xs flex flex-wrap justify-between items-center gap-2">
@@ -2058,9 +2094,9 @@ function App() {
           </div>
 
           <div className="bg-white p-6 rounded-3xl border border-gray-100 h-fit space-y-4">
-            <div className="flex justify-between text-xs"><span>Articles</span><span>{formatMGA(totalPanier)}</span></div>
-            <div className="flex justify-between text-xs"><span>Livraison</span><span>{formatMGA(fraisLivraison)}</span></div>
-            <div className="flex justify-between font-extrabold text-base border-t pt-3"><span>Total</span><span className="text-[#ef233c]">{formatMGA(totalGlobal)}</span></div>
+            <div className="flex justify-between text-xs"><span>Articles</span><span>{_formatMGA(totalPanier)}</span></div>
+            <div className="flex justify-between text-xs"><span>Livraison</span><span>{_formatMGA(fraisLivraison)}</span></div>
+            <div className="flex justify-between font-extrabold text-base border-t pt-3"><span>Total</span><span className="text-[#ef233c]">{_formatMGA(totalGlobal)}</span></div>
             <button type="submit" className="w-full py-3 rounded-xl bg-orange-500 text-white font-bold text-sm">Confirmer la commande</button>
           </div>
         </form>
@@ -2126,9 +2162,9 @@ function App() {
             <div className="space-y-2.5">
               <div className="flex items-baseline justify-between gap-2 bg-[#fff1f0] px-3.5 py-2.5 rounded-xl">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-xl sm:text-2xl font-extrabold text-[#ef233c]">{formatMGA(prixFinal)}</span>
+                  <span className="text-xl sm:text-2xl font-extrabold text-[#ef233c]">{_formatMGA(prixFinal)}</span>
                   {produit.promo > 0 && (
-                    <span className="text-xs text-gray-400 line-through">{formatMGA(produit.prix)}</span>
+                    <span className="text-xs text-gray-400 line-through">{_formatMGA(produit.prix)}</span>
                   )}
                 </div>
                 <span className="text-[11px] font-semibold text-gray-600">{produit.ventes || 0} vendu(s)</span>
@@ -2349,7 +2385,7 @@ function App() {
                     </div>
                     <div className="p-2.5 space-y-1">
                       <p className="text-xs font-bold text-gray-900 truncate">{p.nom}</p>
-                      <p className="text-xs font-extrabold text-[#ef233c]">{formatMGA(px)}</p>
+                      <p className="text-xs font-extrabold text-[#ef233c]">{_formatMGA(px)}</p>
                     </div>
                   </div>
                 );
@@ -2903,7 +2939,7 @@ function App() {
                 boutiques.slice(0, 5).map((b) => (
                   <div key={b.id} className="flex items-center justify-between py-2 border-b last:border-b-0 text-xs">
                     <div>
-                      <p className="font-bold text-gray-800">{b.nom}</p>
+                      <p className="font-bold text-gray-800">{safeTxt(b?.nom)}</p>
                       <p className="text-gray-500">{b.ville || "Madagascar"} • {b.telephonePaiement || "Non renseigné"}</p>
                     </div>
                     <span className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 font-bold">
@@ -2961,7 +2997,7 @@ function App() {
                 {boutiques.map((b) => (
                   <div key={b.id} className="p-4 rounded-2xl border border-gray-100 flex flex-wrap items-center justify-between gap-4 text-xs">
                     <div>
-                      <p className="font-extrabold text-gray-900">{b.nom}</p>
+                      <p className="font-extrabold text-gray-900">{safeTxt(b?.nom)}</p>
                       <p className="text-gray-500">
                         {b.ville || "Madagascar"} • Paiement : {b.telephonePaiement || "Non défini"} • Statut :{" "}
                         <span className="font-bold text-[#ef233c]">{b.statut || "active"}</span>
@@ -3329,7 +3365,7 @@ function App() {
     <div className="min-h-screen overflow-x-clip bg-[var(--bg-page)] text-[var(--text-main)] flex flex-col transition-colors">
       {toast && (
         <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-6 md:right-4 z-50 max-w-[calc(100vw-2rem)] w-max px-4 py-3 rounded-2xl shadow-2xl text-white text-xs font-bold flex items-center gap-2 ${toast.type === 'erreur' ? 'bg-red-600' : 'bg-[#ef233c]'}`}>
-          <CheckCircle className="w-4 h-4" /> {toast.message}
+          <CheckCircle className="w-4 h-4" /> {typeof toast?.message === "object" && toast?.message !== null ? JSON.stringify(toast.message) : toast?.message}
         </div>
       )}
 
@@ -3401,8 +3437,8 @@ function App() {
           <div className="max-h-60 overflow-y-auto divide-y divide-[var(--border-light)]">
             {notifications.slice(0, 8).map((n, idx) => (
               <div key={n.id || idx} className="py-2 text-xs space-y-0.5">
-                <p className="font-semibold leading-snug">{n.titre || n.message || n.texte || "Notification"}</p>
-                {n.date && <p className="text-[10px] text-[var(--text-muted)]">{n.date}</p>}
+                <p className="font-semibold leading-snug">{safeTxt(n?.titre ?? n?.message ?? n?.texte, "Notification")}</p>
+                {n?.date && <p className="text-[10px] text-[var(--text-muted)]">{safeTxt(n.date)}</p>}
               </div>
             ))}
           </div>
@@ -3417,9 +3453,9 @@ function App() {
               className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--bg-card)] border border-[var(--border-light)] flex items-center justify-center text-[var(--text-main)] shrink-0"
             >
               <ShoppingCart className="w-4 h-4" />
-              {panier.reduce((s, i) => s + i.quantite, 0) > 0 && (
+              {(Array.isArray(panier) ? panier : []).reduce((s, i) => s + (Number(i?.quantite) || 0), 0) > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#ef233c] text-white text-[10px] font-extrabold flex items-center justify-center">
-                  {panier.reduce((s, i) => s + i.quantite, 0)}
+                  {(Array.isArray(panier) ? panier : []).reduce((s, i) => s + (Number(i?.quantite) || 0), 0)}
                 </span>
               )}
             </button>
@@ -3452,7 +3488,7 @@ function App() {
                 type="text"
                 value={recherche}
                 onChange={(e) => { setRecherche(e.target.value); if (vue !== 'catalogue') setVue('catalogue'); }}
-                placeholder={`Rechercher un produit sur ${BRAND}...`}
+                placeholder={`Rechercher un produit sur ${typeof BRAND === "string" ? BRAND : "notre boutique"}...`}
                 className="w-full bg-transparent text-xs sm:text-sm text-[var(--text-main)] outline-none"
               />
               <select
@@ -3462,7 +3498,7 @@ function App() {
               >
                 <option value="Toutes" className="bg-[#1b1b20] text-white">Madagascar</option>
                 {VILLES_MADAGASCAR.map((v) => (
-                  <option key={v.nom} value={v.nom} className="bg-[#1b1b20] text-white">{v.nom}</option>
+                  <option key={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} value={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} className="bg-[#1b1b20] text-white">{typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}</option>
                 ))}
               </select>
             </div>
@@ -3485,11 +3521,11 @@ function App() {
             </button>
             {CATEGORIES.map((cat) => (
               <button
-                key={cat}
+                key={typeof cat === "object" && cat !== null ? (cat.nom || cat.label || cat.titre || JSON.stringify(cat)) : cat}
                 onClick={() => { setCategorieFiltre(cat); setVue('catalogue'); }}
                 className={`py-2 border-b-2 transition-colors ${categorieFiltre === cat && vue === 'catalogue' ? 'border-[#ef233c] text-[#ef233c] font-extrabold' : 'border-transparent text-[var(--text-muted)] font-medium'}`}
               >
-                {cat}
+                {typeof cat === "object" && cat !== null ? (cat.nom || cat.label || cat.titre || JSON.stringify(cat)) : cat}
               </button>
             ))}
           </div>
@@ -3511,18 +3547,13 @@ function App() {
       demandesVendeur={demandesVendeur}
       setDemandesVendeur={setDemandesVendeur}
       formDemandeVendeur={formDemandeVendeur}
-      setFormDemandeVendeur={setFormDemandeVendeur}
-      uploadCinEtat={uploadCinEtat}
-      setUploadCinEtat={setUploadCinEtat}
-      notifierToast={notifierToast}
-      setVue={setVue}
-      setUtilisateurs={setUtilisateurs}
-      formatMGA={formatMGA}
-      CarteProduit={CarteProduit}
-      VILLES_MADAGASCAR={VILLES_MADAGASCAR}
-      CATEGORIES={CATEGORIES}
-      supabase={supabase}
+      
      setUtilisateurActif={setUtilisateurActif} />}
+        {vue === 'checkout' && <VueCheckout />}
+        {vue === 'produit' && <VueDetailProduit />}
+        {vue === 'boutique' && <VueVitrineBoutique />}
+
+      
         {vue === 'checkout' && <VueCheckout />}
         {vue === 'produit' && <VueDetailProduit />}
         {vue === 'boutique' && <VueVitrineBoutique />}
@@ -3577,156 +3608,54 @@ function App() {
           };
 
           const enregistrerNotifSupabase = async (payload) => {
-            if (!supabase) return;
-            try {
-              const nowIso = new Date().toISOString();
-              const expIso = new Date(Date.now() + DELAI_48H).toISOString();
-              await supabase.from("notifications").upsert([{
-                id: payload.id,
-                commande_id: String(payload.commande_id),
-                user_id: payload.user_id || userId,
-                role_cible: payload.role_cible || "admin",
-                type_event: payload.type_event || "message",
-                titre: payload.titre || "",
-                message: payload.message || "",
-                statut_commande: payload.statut_commande || null,
-                lu: Boolean(payload.lu),
-                permanent: Boolean(payload.permanent),
-                cree_at: nowIso,
-                expire_at: expIso
-              }], { onConflict: "id" });
-            } catch {}
-          };
-
-          const uploadPreuveBucket = async (file, cmdId, dataUrlSecours) => {
-            if (!supabase || !file) return { url: dataUrlSecours, chemin: null };
-            try {
-              const cleanName = String(file.name || "preuve.jpg").replace(/[^a-zA-Z0-9._-]/g, "_");
-              const chemin = `${String(cmdId)}/${Date.now()}_${cleanName}`;
-              const { error: upErr } = await supabase.storage
-                .from("preuves-paiement")
-                .upload(chemin, file, { upsert: true });
-              if (upErr) return { url: dataUrlSecours, chemin: null };
-              const { data: signedData } = await supabase.storage
-                .from("preuves-paiement")
-                .createSignedUrl(chemin, 60 * 60 * 24 * 7);
-              return { url: signedData?.signedUrl || dataUrlSecours, chemin };
-            } catch {
-              return { url: dataUrlSecours, chemin: null };
-            }
-          };
-
-          const estLivree = (cmd) => {
-            const st = String(cmd?.statut || cmd?.status || "").toLowerCase().trim();
-            return st === "livrée" || st === "livree" || st === "livré" || st === "livre";
-          };
-
-          const appartientAuClientConnecte = (cmd) => {
-            const cmdUserId = String(cmd?.clientId || cmd?.acheteurId || cmd?.userId || cmd?.utilisateurId || "").toLowerCase().trim();
-            const cmdEmail = String(cmd?.email || cmd?.clientEmail || cmd?.acheteurEmail || "").toLowerCase().trim();
-            const cmdNom = String(cmd?.clientNom || cmd?.nomClient || cmd?.acheteurNom || cmd?.client || "").toLowerCase().trim();
-
-            if (utilisateurActif?.id && cmdUserId && cmdUserId === String(utilisateurActif.id).toLowerCase().trim()) return true;
-            if (userEmail && cmdEmail && cmdEmail === userEmail) return true;
-            if (userNom && cmdNom && cmdNom === userNom) return true;
-            return false;
-          };
-
-          const appartientAuVendeurConnecte = (cmd) => {
-            const idStr = String(cmd.id);
-            if (!etatCmd.transmisesParCmd[idStr]) return false;
-            const cmdShopId = String(cmd?.boutiqueId || cmd?.shopId || cmd?.vendeurId || cmd?.sellerId || "").toLowerCase().trim();
-            const cmdVendeurNom = String(cmd?.vendeurNom || cmd?.nomVendeur || cmd?.boutiqueNom || "").toLowerCase().trim();
-            if (userShopId && cmdShopId) return cmdShopId === userShopId;
-            if (utilisateurActif?.id && cmdShopId) return cmdShopId === String(utilisateurActif.id).toLowerCase().trim();
-            if (userNom && cmdVendeurNom) return cmdVendeurNom === userNom;
-            return true;
-          };
-
-          const formaterProduits = (cmd) => {
-            const liste = cmd?.articles || cmd?.produits || cmd?.items || cmd?.panier || [];
-            if (!Array.isArray(liste) || liste.length === 0) {
-              return cmd?.produitNom || cmd?.titre || "Articles de la commande";
-            }
-            return liste.map((it) => `${it?.nom || it?.titre || it?.name || "Produit"} (x${it?.quantite || it?.qty || it?.qte || 1})`).join(", ");
-          };
-
-          const formaterAdresse = (cmd) => {
-            const p = [cmd?.adresse, cmd?.adresseLivraison, cmd?.quartier, cmd?.ville, cmd?.region]
-              .map((x) => (typeof x === "string" ? x.trim() : ""))
-              .filter(Boolean);
-            return p.length > 0 ? p.join(" • ") : "Adresse non précisée";
-          };
-
-          const formaterClient = (cmd) => {
-            const nom = cmd?.clientNom || cmd?.nomClient || cmd?.acheteurNom || cmd?.client || "Client";
-            const tel = cmd?.telephone || cmd?.tel || cmd?.phone || cmd?.clientTelephone || "";
-            const email = cmd?.email || cmd?.clientEmail || "";
-            return [nom, tel, email].filter(Boolean).join(" • ");
-          };
-
-          const montantRecupere = (cmd) => {
-            const val = cmd?.montantRecupere ?? cmd?.netVendeur ?? cmd?.total ?? cmd?.montantTotal ?? cmd?.montant ?? 0;
-            return Number(val || 0).toLocaleString("fr-FR") + " MGA";
-          };
-
-          const trouverPhoto = (src) => {
-            const cands = [src?.photo, src?.avatar, src?.photoURL, src?.clientPhoto, src?.photoClient]
-              .filter((x) => typeof x === "string" && x.trim().length > 0);
-            return cands[0] || "";
-          };
-
-          const initiales = (nom) => {
-            const p = String(nom || "U").trim().split(/\s+/).filter(Boolean);
-            return ((p[0]?.[0] || "") + (p[1]?.[0] || "")).toUpperCase() || "U";
-          };
-
-          const commandesActives = (Array.isArray(commandes) ? commandes : []).filter((cmd) => !estLivree(cmd));
-
-          const commandesVisibles = commandesActives.filter((cmd) => {
-            if (estAdmin) return true;
-            if (estVendeur) return appartientAuVendeurConnecte(cmd);
-            return appartientAuClientConnecte(cmd);
-          });
-
-          const cmdOuverte = commandesVisibles.find((cmd) => String(cmd.id) === String(dossierSelectionneId)) || null;
-          const cleLecture = (cmdId) => userId + "::" + String(cmdId);
-
-          const ouvrirCommande = async (cmd) => {
-            const idStr = String(cmd.id);
-            const setLus = new Set(etatCmd.lusParUserCmd);
-            setLus.add(cleLecture(cmd.id));
-            sauvegarder({ ...etatCmd, lusParUserCmd: Array.from(setLus) });
-            setDossierSelectionneId(cmd.id);
-            if (supabase) {
+              if (!supabase) return;
               try {
-                await supabase
-                  .from("notifications")
-                  .update({ lu: true })
-                  .eq("commande_id", idStr)
-                  .eq("user_id", userId);
-              } catch {}
-            }
-          };
-
-          const handlePreuveChange = (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-              const formEl = e.target.form;
-              if (formEl && formEl.dataset) {
-                formEl.dataset.preuveUrl = String(reader.result || "");
-                formEl.dataset.preuveNom = file.name;
+                const nowIso = new Date().toISOString();
+                const expIso = new Date(Date.now() + DELAI_48H).toISOString();
+                const { error } = await supabase.from("notifications").upsert([{
+                  id: payload.id,
+                  commande_id: String(payload.commande_id),
+                  user_id: payload.user_id || userId,
+                  role_cible: payload.role_cible || "admin",
+                  type_event: payload.type_event || "message",
+                  titre: payload.titre || "",
+                  message: payload.message || "",
+                  statut_commande: payload.statut_commande || null,
+                  lu: Boolean(payload.lu),
+                  permanent: Boolean(payload.permanent),
+                  cree_at: nowIso,
+                  expire_at: expIso
+                }], { onConflict: "id" });
+                if (error) console.error("ERR_NOTIF_UPSERT:", error);
+              } catch (e) {
+                console.error("ERR_NOTIF_UPSERT_CATCH:", e);
               }
-              window.__seraPreuveFile = file;
-              setToast({ message: `Preuve sélectionnée : ${file.name}`, type: "succes" });
             };
-            reader.readAsDataURL(file);
-          };
-
-          const envoyerMessageOuPreuve = async (e) => {
+            const uploadPreuveBucket = async (fichierObj, cmdId, dataUrlSecours) => {
+              if (!supabase) throw new Error("Client Supabase non initialisé.");
+              let sourceBlob = fichierObj || null;
+              if (!sourceBlob && dataUrlSecours) {
+                const res = await fetch(dataUrlSecours);
+                sourceBlob = await res.blob();
+              }
+              if (!sourceBlob) return { url: null, chemin: null };
+              const ext = (sourceBlob.type && sourceBlob.type.split("/")[1]) ? sourceBlob.type.split("/")[1].replace("jpeg", "jpg") : "jpg";
+              const cleanCmd = String(cmdId || "cmd").replace(/[^a-zA-Z0-9_-]/g, "_");
+              const filePath = `preuves/${cleanCmd}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`;
+              const contentType = sourceBlob.type || "image/jpeg";
+              const { error } = await supabase.storage
+                .from("media")
+                .upload(filePath, sourceBlob, { contentType, upsert: true });
+              if (error) {
+                console.error("ERR_UPLOAD_PREUVE:", error);
+                throw new Error(error.message || "Échec téléchargement preuve");
+              }
+              const { data } = supabase.storage.from("media").getPublicUrl(filePath);
+              return { url: data.publicUrl, chemin: `media/${filePath}` };
+            };
+            const envoyerMessageOuPreuve = async (e) => {
             e.preventDefault();
+            if (envoiEnCours) return;
             if (!cmdOuverte) return;
             const idStr = String(cmdOuverte.id);
             const formEl = e.currentTarget;
@@ -3739,6 +3668,8 @@ function App() {
               setToast({ message: "Ajoutez une preuve de paiement ou un message.", type: "erreur" });
               return;
             }
+            setEnvoiEnCours(true);
+            try {
 
             let preuveUrlFinale = null;
             let cheminStorage = null;
@@ -3783,7 +3714,7 @@ function App() {
               role_cible: "admin",
               type_event: preuveUrlFinale ? "preuve_paiement" : "message",
               titre: preuveUrlFinale ? `Preuve paiement #${idStr}` : `Message #${idStr}`,
-              message: preuveUrlFinale ? (cheminStorage ? `Bucket preuves-paiement: ${cheminStorage}` : preuveNom) : texte,
+              message: preuveUrlFinale ? (texte || `Preuve envoyée (${preuveNom})`) : texte,
               statut_commande: cmdOuverte.statut || cmdOuverte.status || "En cours",
               permanent: Boolean(preuveUrlFinale)
             });
@@ -3795,7 +3726,14 @@ function App() {
               delete formEl.dataset.preuveUrl;
               delete formEl.dataset.preuveNom;
             }
-            setToast({ message: preuveUrlFinale ? "Preuve enregistrée et transmise à l'administrateur." : "Message envoyé (48h).", type: "succes" });
+            setApercuPreuveLocal("");
+              setToast({ message: preuveUrlFinale ? "Preuve enregistrée et transmise à l'administrateur." : "Message envoyé (48h).", type: "succes" });
+            } catch (errEnvoi) {
+              console.error("ERR_ENVOI_MSG_PREUVE:", errEnvoi);
+              setToast({ message: errEnvoi?.message || "Erreur lors de l'envoi.", type: "erreur" });
+            } finally {
+              setEnvoiEnCours(false);
+            }
           };
 
           const transmettreAuVendeur = async (cmd) => {
@@ -3903,7 +3841,39 @@ function App() {
             setToast({ message: `Statut "${nouveauStatut}" transmis au client via l'admin.`, type: "succes" });
           };
 
-          const nonLusCount = commandesVisibles.filter((cmd) => !etatCmd.lusParUserCmd.includes(cleLecture(cmd.id))).length;
+          const estLivree = (cmd) => { const st = String(cmd?.statut || cmd?.status || "").toLowerCase().trim(); return st === "livrée" || st === "livree" || st === "livré" || st === "livre"; };
+            const appartientAuClientConnecte = (cmd) => { const cmdUserId = String(cmd?.clientId || cmd?.acheteurId || cmd?.userId || cmd?.utilisateurId || "").toLowerCase().trim(); const cmdEmail = String(cmd?.email || cmd?.clientEmail || cmd?.acheteurEmail || "").toLowerCase().trim(); const cmdNom = String(cmd?.clientNom || cmd?.nomClient || cmd?.acheteurNom || cmd?.client || "").toLowerCase().trim(); if (typeof utilisateurActif !== "undefined" && utilisateurActif?.id && cmdUserId && cmdUserId === String(utilisateurActif.id).toLowerCase().trim()) return true; if (typeof userEmail !== "undefined" && userEmail && cmdEmail && cmdEmail === String(userEmail).toLowerCase().trim()) return true; if (typeof userNom !== "undefined" && userNom && cmdNom && cmdNom === String(userNom).toLowerCase().trim()) return true; return false; };
+            const appartientAuVendeurConnecte = (cmd) => { const idStr = String(cmd.id); if (!etatCmd.transmisesParCmd[idStr]) return false; const cmdShopId = String(cmd?.boutiqueId || cmd?.shopId || cmd?.vendeurId || cmd?.sellerId || "").toLowerCase().trim(); const cmdVendeurNom = String(cmd?.vendeurNom || cmd?.nomVendeur || cmd?.boutiqueNom || "").toLowerCase().trim(); if (typeof userShopId !== "undefined" && userShopId && cmdShopId) return cmdShopId === String(userShopId).toLowerCase().trim(); if (typeof utilisateurActif !== "undefined" && utilisateurActif?.id && cmdShopId) return cmdShopId === String(utilisateurActif.id).toLowerCase().trim(); if (typeof userNom !== "undefined" && userNom && cmdVendeurNom) return cmdVendeurNom === String(userNom).toLowerCase().trim(); return true; };
+            const listeCommandesBase = Array.isArray(commandes) ? commandes.filter((cmd) => cmd && cmd.id != null && !estLivree(cmd)) : [];
+            const commandesVisibles = estAdmin ? listeCommandesBase : estVendeur ? listeCommandesBase.filter(appartientAuVendeurConnecte) : listeCommandesBase.filter(appartientAuClientConnecte);
+            const cleLecture = (cmdId) => String(cmdId ?? "");
+            const trouverPhoto = (obj) => String(obj?.photo || obj?.avatar || obj?.clientPhoto || obj?.photoUrl || obj?.image || "").trim();
+            const initiales = (nom) => { const parts = String(nom || "").trim().split(/s+/).filter(Boolean); if (!parts.length) return "U"; return (parts.length === 1 ? parts[0].slice(0, 2) : parts[0][0] + parts[parts.length - 1][0]).toUpperCase(); };
+            const montantRecupere = (cmd) => { const val = cmd?.montantRecupere ?? cmd?.montant_recupere ?? cmd?.total ?? cmd?.montant ?? cmd?.prixTotal ?? 0; if (typeof val === "number") return val.toLocaleString("fr-FR") + " Ar"; return String(val || "0 Ar"); };
+            const formaterProduits = (cmd) => { if (Array.isArray(cmd?.produits) && cmd.produits.length) return cmd.produits.map((p) => (typeof p === "string" ? p : String(p?.nom || p?.titre || p?.name || "Produit") + (p?.quantite || p?.qte ? " x" + (p.quantite || p.qte) : ""))).join(", "); return String(cmd?.produitsTexte || cmd?.produits || cmd?.article || cmd?.nomProduit || "—"); };
+            const formaterAdresse = (cmd) => String(cmd?.adresseLivraison || cmd?.adresse || cmd?.quartier || cmd?.ville || "—");
+            const formaterClient = (cmd) => { const nom = cmd?.clientNom || cmd?.nomClient || cmd?.acheteurNom || cmd?.client || ""; const tel = cmd?.clientTel || cmd?.telephone || cmd?.tel || cmd?.phone || ""; return [nom, tel].filter(Boolean).join(" • ") || "—"; };
+            const ouvrirCommande = async (cmd) => { if (!cmd || cmd.id == null) return; const idStr = String(cmd.id); setDossierSelectionneId(cmd.id); const cle = cleLecture(cmd.id); if (typeof sauvegarder === "function" && etatCmd && Array.isArray(etatCmd.lusParUserCmd) && !etatCmd.lusParUserCmd.includes(cle)) { sauvegarder({ ...etatCmd, lusParUserCmd: [...etatCmd.lusParUserCmd, cle] }); } if (typeof chargerNotifsSupabase === "function") { await chargerNotifsSupabase(idStr); } };
+            const textePropre = (val, fallback = "") => { if (val == null) return fallback; if (typeof val === "string") return val.trim(); if (typeof val === "number" || typeof val === "boolean") return String(val); return fallback; };
+            const handlePreuveChange = (e) => {
+              const file = e?.target?.files?.[0];
+              if (!file) return;
+              window.__seraPreuveFile = file;
+              if (typeof setPreuveFichier === "function") setPreuveFichier(file);
+              const reader = new FileReader();
+              reader.onload = () => {
+                const urlData = String(reader.result || "");
+                setApercuPreuveLocal(urlData);
+                if (e?.target?.form?.dataset) {
+                  e.target.form.dataset.preuveUrl = urlData;
+                  e.target.form.dataset.preuveNom = file.name || "Preuve de paiement";
+                }
+                if (typeof setPreuveApercu === "function") setPreuveApercu(urlData);
+              };
+              reader.readAsDataURL(file);
+              };
+            const cmdOuverte = dossierSelectionneId != null ? (commandesVisibles.find((item) => String(item.id) === String(dossierSelectionneId)) || (Array.isArray(commandes) ? commandes.find((item) => String(item?.id) === String(dossierSelectionneId)) : null) || null) : null;
+            const nonLusCount = commandesVisibles.filter((cmd) => !etatCmd.lusParUserCmd.includes(cleLecture(cmd.id))).length;
 
           return (
             <div
@@ -3933,7 +3903,7 @@ function App() {
                     </h1>
                     <p className="text-[11px] text-slate-500 truncate">
                       {cmdOuverte
-                        ? "Discussion privée • Supabase notifications & bucket preuves-paiement"
+                        ? "Discussion privée"
                         : "Vos notifications et discussions uniquement • Retirée une fois livrée"}
                     </p>
                   </div>
@@ -4008,8 +3978,30 @@ function App() {
                   </div>
                 </div>
               ) : (() => {
-                const idStr = String(cmdOuverte.id);
-                const msgsCmd = etatCmd.messagesParCmd[idStr] || [];
+                try {
+                  const idStr = String(cmdOuverte.id);
+                const msgsLocales = etatCmd.messagesParCmd[idStr] || [];
+                  const notifsLiees = (Array.isArray(notifsDb) ? notifsDb : [])
+                    .filter((n) => String(n?.commande_id || "") === idStr)
+                    .map((n) => ({
+                      id: n.id,
+                      type: n.type_event || "notification_db",
+                      permanent: Boolean(n.permanent),
+                      auteur: n.role_cible === "vendeur" ? "Vendeur" : (n.role_cible === "client" ? "Client" : "Notification"),
+                      roleLabel: n.titre || n.type_event || "Supabase",
+                      texte: n.message || n.titre || "",
+                      creeAt: n.cree_at ? Date.parse(n.cree_at) : Date.now(),
+                      heure: n.cree_at ? new Date(n.cree_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""
+                    }));
+                  const msgsCmd = [...msgsLocales, ...notifsLiees]
+    .filter((item, idx, arr) => arr.findIndex((x) => String(x.id) === String(item.id)) === idx)
+    .filter((m) => {
+      const txt = String(m?.texte || m?.message || "").trim();
+      const lbl = String(m?.roleLabel || m?.titre || "").trim();
+      if (/^Preuve paiement #/i.test(lbl) || /^Preuve paiement #/i.test(txt)) return false;
+      if (/^Buckets+(preuves-paiement|media)s*:/i.test(txt)) return false;
+      return true;
+    });
                 const preuveDansMsg = msgsCmd.find((m) => m.preuveUrl)?.preuveUrl || "";
                 const preuveUrl = etatCmd.preuvesParCmd[idStr]?.url || preuveDansMsg || "";
                 const estTransmise = Boolean(etatCmd.transmisesParCmd[idStr]);
@@ -4017,7 +4009,7 @@ function App() {
                 const nomCli = cmdOuverte?.clientNom || cmdOuverte?.nomClient || cmdOuverte?.acheteurNom || "Client";
 
                 return (
-                  <div className="flex-1 flex flex-col overflow-hidden max-w-4xl w-full mx-auto">
+                  <div className="flex-1 min-h-0 h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden max-w-4xl w-full mx-auto">
                     <div style={{ backgroundColor: "#ffffff" }} className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-10 h-10 rounded-full shrink-0 bg-[#ef233c]/15 flex items-center justify-center overflow-hidden font-extrabold text-xs text-[#ef233c]">
@@ -4031,7 +4023,7 @@ function App() {
                       <span className="text-xs font-extrabold text-emerald-600 shrink-0">{montantRecupere(cmdOuverte)}</span>
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-4 pb-32 space-y-3">
                       <div style={{ backgroundColor: "#ffffff" }} className="p-3.5 rounded-2xl border border-slate-200 text-xs space-y-1.5">
                         <div className="flex items-center justify-between text-[10px] font-bold text-[#ef233c]">
                           <span>DÉTAILS COMMANDE &amp; CLIENT</span>
@@ -4107,13 +4099,13 @@ function App() {
                               {m.type === "transmission_vendeur" ? (
                                 <div className="space-y-1 text-[11px]">
                                   <p className="font-extrabold text-[#ef233c]">Commande et client transmis au vendeur :</p>
-                                  <p><span className="text-slate-500">Produits :</span> {m.produits}</p>
-                                  <p><span className="text-slate-500">Argent récupéré :</span> {m.montant}</p>
-                                  <p><span className="text-slate-500">Adresse livraison :</span> {m.adresse}</p>
-                                  <p><span className="text-slate-500">Détails client :</span> {m.client}</p>
+                                  <p><span className="text-slate-500">Produits :</span> {textePropre(m.produits)}</p>
+                                  <p><span className="text-slate-500">Argent récupéré :</span> {textePropre(m.montant)}</p>
+                                  <p><span className="text-slate-500">Adresse livraison :</span> {textePropre(m.adresse)}</p>
+                                  <p><span className="text-slate-500">Détails client :</span> {textePropre(m.client)}</p>
                                 </div>
                               ) : (
-                                m.texte && <p className="leading-relaxed break-words">{m.texte}</p>
+                                textePropre(m.texte) && <p className="leading-relaxed break-words">{textePropre(m.texte)}</p>
                               )}
                               {!estVendeur && m.preuveUrl && (
                                 <img
@@ -4127,7 +4119,25 @@ function App() {
                         ))}
                     </div>
 
-                    <form onSubmit={envoyerMessageOuPreuve} style={{ backgroundColor: "#ffffff" }} className="p-3 border-t border-slate-200 space-y-2 shrink-0">
+                    <form onSubmit={envoyerMessageOuPreuve} style={{ backgroundColor: "#ffffff" }} className="p-3 border-t border-slate-200 space-y-2 shrink-0 fixed bottom-0 left-0 right-0 z-40 max-w-4xl mx-auto">
+              {apercuPreuveLocal && (
+                <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <img src={apercuPreuveLocal} alt="Aperçu preuve" className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />
+                    <span className="text-[11px] font-bold text-slate-700 truncate">Aperçu preuve prête à envoyer</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApercuPreuveLocal("");
+                      window.__seraPreuveFile = null;
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 text-[11px] font-bold shrink-0"
+                  >
+                    Retirer
+                  </button>
+                </div>
+              )}
                       <div className="flex items-center justify-between gap-2">
                         {!estVendeur ? (
                           <label className="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold cursor-pointer hover:border-[#ef233c] transition">
@@ -4150,24 +4160,19 @@ function App() {
                           type="text"
                           name="texteMsg"
                           placeholder="Écrire un message..."
-                          className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs focus:outline-none focus:border-[#ef233c]"
+                          className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs"
                         />
-                        <button
-                          type="submit"
-                          className="px-4 py-2.5 rounded-xl bg-[#ef233c] hover:bg-[#d90429] text-white text-xs font-extrabold transition shrink-0"
-                        >
-                          Envoyer
-                        </button>
+                      <button type="submit" disabled={envoiEnCours} className={"px-4 py-2 rounded-xl text-white text-xs font-bold shrink-0 transition " + (envoiEnCours ? "bg-slate-400 cursor-not-allowed opacity-70" : "bg-[#ef233c]")}>{envoiEnCours ? "Envoi..." : "Envoyer"}</button>
                       </div>
                     </form>
-                  </div>
+                    </div>
                 );
-              })()}
+                } catch (errCmdRender) { console.error("ERR_CMD_OUVERTE:", errCmdRender); return <div style={{backgroundColor:"#fee2e2",color:"#7f1d1d",padding:"12px",fontSize:"12px",zIndex:99999}}><b>Erreur rendu commande :</b> {String(errCmdRender?.message || errCmdRender)}</div>; } })()}
             </div>
-          );
-        })()}
+        );
+      })()}
 
-        {vue === 'panier' && (
+      {vue === 'panier' && (
           <div className="max-w-4xl mx-auto w-full px-3 sm:px-4 py-5 sm:py-8">
     <div className="flex items-center justify-between gap-3 mb-6">
       <h1 className="text-lg sm:text-2xl font-extrabold">Mon Panier</h1>
@@ -4349,7 +4354,7 @@ function App() {
                                               {(prod?.promo ?? 0) > 0 ? "-" + prod.promo + "% promo" : "Disponible"}
                                             </span>
                                             <span className="text-sm font-extrabold text-[#ef233c]">
-                                              {formatMGA(prixFinal * (Number(item.quantite) || 1))}
+                                              {_formatMGA(prixFinal * (Number(item.quantite) || 1))}
                                             </span>
                                           </div>
                                         </div>
@@ -4370,7 +4375,7 @@ function App() {
                             <div className="text-right">
                               <span className="text-[11px] text-[var(--text-muted)] block leading-none">Total</span>
                               <span className="text-sm font-extrabold text-[#ef233c]">
-                                {formatMGA(coches.length === lignesValides.length ? totalPanier : totalSelection)}
+                                {_formatMGA(coches.length === lignesValides.length ? totalPanier : totalSelection)}
                               </span>
                             </div>
                             <button
@@ -4439,7 +4444,7 @@ function App() {
                   className="px-3 py-1.5 rounded-full border border-[var(--border-light)] text-xs font-semibold bg-[var(--bg-card)] text-[var(--text-main)] outline-none"
                 >
                   <option value="Toutes">Toutes les villes</option>
-                  {VILLES_MADAGASCAR.map((v) => <option key={v.nom} value={v.nom}>{v.nom}</option>)}
+                  {VILLES_MADAGASCAR.map((v) => <option key={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom} value={typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}>{typeof v?.nom === "object" && v?.nom !== null ? (v.nom.nom || JSON.stringify(v.nom)) : v?.nom}</option>)}
                 </select>
                 <select
                   value={triCatalogue}
@@ -4594,8 +4599,8 @@ function App() {
                         {b.logo ? <img src={b.logo} alt="" className="w-full h-full object-cover" /> : <Store className="w-5 h-5 text-[#ef233c]" />}
                       </div>
                       <div className="min-w-0">
-                        <p className="font-bold text-xs sm:text-sm truncate">{b.nom}</p>
-                        <p className="text-[11px] text-[var(--text-muted)] truncate">{b.ville}</p>
+                        <p className="font-bold text-xs sm:text-sm truncate">{safeTxt(b?.nom)}</p>
+                        <p className="text-[11px] text-[var(--text-muted)] truncate">{safeTxt(b?.ville)}</p>
                       </div>
                     </div>
                   ))}
@@ -4649,9 +4654,9 @@ function App() {
           >
             <span className="relative inline-flex items-center justify-center">
               <span>Panier</span>
-              {panier.reduce((s, i) => s + i.quantite, 0) > 0 && (
+              {(Array.isArray(panier) ? panier : []).reduce((s, i) => s + (Number(i?.quantite) || 0), 0) > 0 && (
                 <span className="ml-1 px-1.5 rounded-full bg-[#ef233c] text-white text-[9px] font-extrabold">
-                  {panier.reduce((s, i) => s + i.quantite, 0)}
+                  {(Array.isArray(panier) ? panier : []).reduce((s, i) => s + (Number(i?.quantite) || 0), 0)}
                 </span>
               )}
             </span>
