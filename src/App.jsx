@@ -3576,6 +3576,46 @@ function App() {
             } catch {}
           };
 
+          const enregistrerNotifSupabase = async (payload) => {
+            if (!supabase) return;
+            try {
+              const nowIso = new Date().toISOString();
+              const expIso = new Date(Date.now() + DELAI_48H).toISOString();
+              await supabase.from("notifications").upsert([{
+                id: payload.id,
+                commande_id: String(payload.commande_id),
+                user_id: payload.user_id || userId,
+                role_cible: payload.role_cible || "admin",
+                type_event: payload.type_event || "message",
+                titre: payload.titre || "",
+                message: payload.message || "",
+                statut_commande: payload.statut_commande || null,
+                lu: Boolean(payload.lu),
+                permanent: Boolean(payload.permanent),
+                cree_at: nowIso,
+                expire_at: expIso
+              }], { onConflict: "id" });
+            } catch {}
+          };
+
+          const uploadPreuveBucket = async (file, cmdId, dataUrlSecours) => {
+            if (!supabase || !file) return { url: dataUrlSecours, chemin: null };
+            try {
+              const cleanName = String(file.name || "preuve.jpg").replace(/[^a-zA-Z0-9._-]/g, "_");
+              const chemin = `${String(cmdId)}/${Date.now()}_${cleanName}`;
+              const { error: upErr } = await supabase.storage
+                .from("preuves-paiement")
+                .upload(chemin, file, { upsert: true });
+              if (upErr) return { url: dataUrlSecours, chemin: null };
+              const { data: signedData } = await supabase.storage
+                .from("preuves-paiement")
+                .createSignedUrl(chemin, 60 * 60 * 24 * 7);
+              return { url: signedData?.signedUrl || dataUrlSecours, chemin };
+            } catch {
+              return { url: dataUrlSecours, chemin: null };
+            }
+          };
+
           const estLivree = (cmd) => {
             const st = String(cmd?.statut || cmd?.status || "").toLowerCase().trim();
             return st === "livrée" || st === "livree" || st === "livré" || st === "livre";
@@ -3652,11 +3692,21 @@ function App() {
           const cmdOuverte = commandesVisibles.find((cmd) => String(cmd.id) === String(dossierSelectionneId)) || null;
           const cleLecture = (cmdId) => userId + "::" + String(cmdId);
 
-          const ouvrirCommande = (cmd) => {
+          const ouvrirCommande = async (cmd) => {
+            const idStr = String(cmd.id);
             const setLus = new Set(etatCmd.lusParUserCmd);
             setLus.add(cleLecture(cmd.id));
             sauvegarder({ ...etatCmd, lusParUserCmd: Array.from(setLus) });
             setDossierSelectionneId(cmd.id);
+            if (supabase) {
+              try {
+                await supabase
+                  .from("notifications")
+                  .update({ lu: true })
+                  .eq("commande_id", idStr)
+                  .eq("user_id", userId);
+              } catch {}
+            }
           };
 
           const handlePreuveChange = (e) => {
@@ -3669,42 +3719,54 @@ function App() {
                 formEl.dataset.preuveUrl = String(reader.result || "");
                 formEl.dataset.preuveNom = file.name;
               }
+              window.__seraPreuveFile = file;
               setToast({ message: `Preuve sélectionnée : ${file.name}`, type: "succes" });
             };
             reader.readAsDataURL(file);
           };
 
-          const envoyerMessageOuPreuve = (e) => {
+          const envoyerMessageOuPreuve = async (e) => {
             e.preventDefault();
             if (!cmdOuverte) return;
             const idStr = String(cmdOuverte.id);
             const formEl = e.currentTarget;
             const texte = String(formEl.elements?.texteMsg?.value || "").trim();
-            const preuveUrl = String(formEl.dataset?.preuveUrl || "");
+            const dataUrlSecours = String(formEl.dataset?.preuveUrl || "");
             const preuveNom = String(formEl.dataset?.preuveNom || "Preuve de paiement");
+            const fichierObj = window.__seraPreuveFile || formEl.elements?.fichierPreuve?.files?.[0] || null;
 
-            if (!texte && !preuveUrl) {
+            if (!texte && !dataUrlSecours && !fichierObj) {
               setToast({ message: "Ajoutez une preuve de paiement ou un message.", type: "erreur" });
               return;
             }
 
+            let preuveUrlFinale = null;
+            let cheminStorage = null;
+            if (fichierObj || dataUrlSecours) {
+              const resUp = await uploadPreuveBucket(fichierObj, idStr, dataUrlSecours);
+              preuveUrlFinale = resUp.url;
+              cheminStorage = resUp.chemin;
+            }
+
+            const msgId = "msg_" + Date.now();
             const msg = {
-              id: "msg_" + Date.now(),
-              type: preuveUrl ? "preuve_client_admin" : "message_libre",
-              permanent: Boolean(preuveUrl),
+              id: msgId,
+              type: preuveUrlFinale ? "preuve_client_admin" : "message_libre",
+              permanent: Boolean(preuveUrlFinale),
               auteur: utilisateurActif?.nom || (estAdmin ? "Administrateur" : estVendeur ? "Vendeur" : "Client"),
-              roleLabel: preuveUrl ? "Client → Administrateur (Preuve)" : (estAdmin ? "Administrateur" : estVendeur ? "Vendeur" : "Client"),
+              roleLabel: preuveUrlFinale ? "Client → Administrateur (Preuve)" : (estAdmin ? "Administrateur" : estVendeur ? "Vendeur" : "Client"),
               photo: trouverPhoto(utilisateurActif),
               texte,
-              preuveUrl: preuveUrl || null,
-              preuveNom: preuveUrl ? preuveNom : null,
+              preuveUrl: preuveUrlFinale,
+              preuveNom: preuveUrlFinale ? preuveNom : null,
+              cheminStorage,
               creeAt: Date.now(),
               heure: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
             };
 
             const nextPreuves = { ...etatCmd.preuvesParCmd };
-            if (preuveUrl) {
-              nextPreuves[idStr] = { url: preuveUrl, nom: preuveNom, envoyeAt: Date.now() };
+            if (preuveUrlFinale) {
+              nextPreuves[idStr] = { url: preuveUrlFinale, nom: preuveNom, cheminStorage, envoyeAt: Date.now() };
             }
 
             const msgsActuels = (etatCmd.messagesParCmd[idStr] || []).filter((m) => m.permanent || (Date.now() - Number(m.creeAt)) < DELAI_48H);
@@ -3714,16 +3776,29 @@ function App() {
               messagesParCmd: { ...etatCmd.messagesParCmd, [idStr]: [...msgsActuels, msg] }
             });
 
+            await enregistrerNotifSupabase({
+              id: msgId,
+              commande_id: idStr,
+              user_id: userId,
+              role_cible: "admin",
+              type_event: preuveUrlFinale ? "preuve_paiement" : "message",
+              titre: preuveUrlFinale ? `Preuve paiement #${idStr}` : `Message #${idStr}`,
+              message: preuveUrlFinale ? (cheminStorage ? `Bucket preuves-paiement: ${cheminStorage}` : preuveNom) : texte,
+              statut_commande: cmdOuverte.statut || cmdOuverte.status || "En cours",
+              permanent: Boolean(preuveUrlFinale)
+            });
+
+            window.__seraPreuveFile = null;
             if (formEl.elements?.texteMsg) formEl.elements.texteMsg.value = "";
             if (formEl.elements?.fichierPreuve) formEl.elements.fichierPreuve.value = "";
             if (formEl.dataset) {
               delete formEl.dataset.preuveUrl;
               delete formEl.dataset.preuveNom;
             }
-            setToast({ message: preuveUrl ? "Preuve transmise à l'administrateur." : "Message envoyé (48h).", type: "succes" });
+            setToast({ message: preuveUrlFinale ? "Preuve enregistrée et transmise à l'administrateur." : "Message envoyé (48h).", type: "succes" });
           };
 
-          const transmettreAuVendeur = (cmd) => {
+          const transmettreAuVendeur = async (cmd) => {
             if (!cmd) return;
             const idStr = String(cmd.id);
             const msgsActuels = etatCmd.messagesParCmd[idStr] || [];
@@ -3732,8 +3807,9 @@ function App() {
               setToast({ message: "La preuve de paiement du client est requise avant transmission.", type: "erreur" });
               return;
             }
+            const transId = "trans_" + Date.now();
             const ficheTransmission = {
-              id: "trans_" + Date.now(),
+              id: transId,
               type: "transmission_vendeur",
               permanent: true,
               auteur: utilisateurActif?.nom || "Administrateur",
@@ -3752,10 +3828,23 @@ function App() {
               transmisesParCmd: { ...etatCmd.transmisesParCmd, [idStr]: true },
               messagesParCmd: { ...etatCmd.messagesParCmd, [idStr]: [...msgsActuels, ficheTransmission] }
             });
+
+            await enregistrerNotifSupabase({
+              id: transId,
+              commande_id: idStr,
+              user_id: userId,
+              role_cible: "vendeur",
+              type_event: "transmission_vendeur",
+              titre: `Commande #${idStr} transmise`,
+              message: `Produits: ${ficheTransmission.produits} | Récupéré: ${ficheTransmission.montant} | Adresse: ${ficheTransmission.adresse} | Client: ${ficheTransmission.client}`,
+              statut_commande: cmd.statut || cmd.status || "En cours",
+              permanent: true
+            });
+
             setToast({ message: `Détails commande #${idStr} et client transmis au vendeur (sans preuve de paiement).`, type: "succes" });
           };
 
-          const cliquerStatutVendeur = (cmd, nouveauStatut) => {
+          const cliquerStatutVendeur = async (cmd, nouveauStatut) => {
             if (!cmd) return;
             const idStr = String(cmd.id);
             const estStatutLivre = String(nouveauStatut).toLowerCase() === "livrée" || String(nouveauStatut).toLowerCase() === "livré";
@@ -3768,8 +3857,9 @@ function App() {
               );
             }
 
+            const relaisId = "relais_" + Date.now();
             const msgRelais = {
-              id: "relais_" + Date.now(),
+              id: relaisId,
               auteur: utilisateurActif?.nom || "Vendeur",
               roleLabel: "Vendeur → Admin → Client",
               photo: trouverPhoto(utilisateurActif),
@@ -3795,6 +3885,18 @@ function App() {
               messagesParCmd: nextMsgs,
               transmisesParCmd: nextTransmises,
               preuvesParCmd: nextPreuves
+            });
+
+            await enregistrerNotifSupabase({
+              id: relaisId,
+              commande_id: idStr,
+              user_id: userId,
+              role_cible: "client",
+              type_event: "relais_statut",
+              titre: `Statut #${idStr}: ${nouveauStatut}`,
+              message: msgRelais.texte,
+              statut_commande: nouveauStatut,
+              permanent: false
             });
 
             if (estStatutLivre) setDossierSelectionneId(null);
@@ -3831,7 +3933,7 @@ function App() {
                     </h1>
                     <p className="text-[11px] text-slate-500 truncate">
                       {cmdOuverte
-                        ? "Discussion privée de votre commande • Messages supprimés après 48h"
+                        ? "Discussion privée • Supabase notifications & bucket preuves-paiement"
                         : "Vos notifications et discussions uniquement • Retirée une fois livrée"}
                     </p>
                   </div>
